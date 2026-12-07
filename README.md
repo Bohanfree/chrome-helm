@@ -137,6 +137,10 @@ node uninstall_mac.mjs
 
 Uninstallation removes only the Native Messaging registration and unmodified bridge-owned files while preserving your Chrome profile and any custom edits.
 
+## Community
+
+- [LINUX DO](https://linux.do/): Welcome to share your experience, report issues, and suggest improvements.
+
 ## License
 
 [MIT](LICENSE)

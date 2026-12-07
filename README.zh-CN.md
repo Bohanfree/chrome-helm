@@ -137,6 +137,10 @@ node uninstall_mac.mjs
 
 卸载器仅移除 Native Messaging 注册项与未被修改的自有文件，完整保留你的 Chrome 数据与其他个人文件。
 
+## 社区与友链
+
+- [LINUX DO](https://linux.do/)：欢迎在社区交流使用体验、反馈问题与提出改进建议。
+
 ## 开源协议
 
 [MIT](LICENSE)
