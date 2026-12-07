@@ -1,0 +1,234 @@
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+import { test } from "node:test";
+import { Controller } from "../extension/controller.mjs";
+import { LEASE_MS } from "../extension/shared.mjs";
+
+globalThis.crypto ??= webcrypto;
+const first = "runner-one";
+const second = "runner-two";
+
+function fakeChrome() {
+  let nextTab = 20, nextWindow = 10, nextGroup = 30;
+  let focused = 1;
+  const calls = [];
+  const clone = (value) => structuredClone(value);
+  const store = (data = {}) => ({
+    async get(keys) { return Object.fromEntries((Array.isArray(keys) ? keys : [keys]).map((key) => [key, clone(data[key])])); },
+    async set(values) { Object.assign(data, clone(values)); },
+  });
+  const windows = new Map([[1, { id: 1, type: "normal", incognito: false }]]);
+  const tabs = new Map([[1, { id: 1, windowId: 1, groupId: -1, incognito: false, active: true, status: "complete", url: "https://user.example/" }],
+    [2, { id: 2, windowId: 1, groupId: -1, incognito: false, active: false, status: "complete", url: "https://user.example/keep" }]]);
+  const groups = new Map();
+  const docs = new Map();
+  const contents = new Map();
+  const get = (id) => {
+    if (!tabs.has(id)) throw new Error(`No tab with id: ${id}`);
+    return tabs.get(id);
+  };
+  const focusTab = (id) => { for (const tab of tabs.values()) if (tab.windowId === get(id).windowId) tab.active = tab.id === id; };
+  const makeTab = ({ active, url, windowId }) => {
+    calls.push(["tabs.create", { active, url, windowId }]);
+    const tab = { id: ++nextTab, active, windowId, url, incognito: false, discarded: false, pinned: false, groupId: -1, status: "complete", title: "Fixture" };
+    tabs.set(tab.id, tab);
+    if (active) focusTab(tab.id);
+    return clone(tab);
+  };
+  const api = {
+    runtime: { id: "test-extension" }, storage: { session: store(), local: store() },
+    windows: {
+      async get(id) { if (!windows.has(id)) throw new Error("No window"); return clone(windows.get(id)); },
+      async getLastFocused() { return clone(windows.get(focused)); },
+      async getAll() { return [...windows.values()].map(clone); },
+      async create(props) { calls.push(["windows.create", props]); const window = { id: ++nextWindow, incognito: false, ...props };
+        windows.set(window.id, window); return { ...window, tabs: [makeTab({ active: true, url: props.url, windowId: window.id })] }; },
+      async update(id, props) { calls.push(["windows.update", id, props]); if (props.focused) focused = id; return clone(windows.get(id)); },
+    },
+    tabs: {
+      async create(props) { return makeTab(props); },
+      async get(id) { return clone(get(id)); },
+      async query(query) { return [...tabs.values()].filter((tab) => Object.entries(query).every(([name, value]) => tab[name] === value)).map(clone); },
+      async group({ tabIds, createProperties, groupId }) {
+        const id = groupId ?? ++nextGroup;
+        if (!groups.has(id)) groups.set(id, { id, title: "", color: "grey", collapsed: false, windowId: createProperties.windowId });
+        for (const tabId of tabIds) get(tabId).groupId = id;
+        return id;
+      },
+      async ungroup(ids) { for (const id of ids) get(id).groupId = -1; },
+      async move(id, { windowId }) { get(id).windowId = windowId; get(id).groupId = -1; },
+      async remove(ids) {
+        for (const id of Array.isArray(ids) ? ids : [ids]) {
+          if (!tabs.delete(id)) throw new Error(`No tab with id: ${id}`);
+          calls.push(["tabs.remove", id]);
+        }
+      },
+      async update(id, props) { calls.push(["tabs.update", id, props]); if (props.active) focusTab(id); return clone(Object.assign(get(id), props)); },
+      async discard(id) { if (get(id).refuseDiscard) return clone(get(id)); return clone(Object.assign(get(id), { discarded: true })); },
+      async sendMessage(id, message, route) {
+        if (message.channel === "chrome-agent-pill") return true;
+        calls.push(["page", id, message.operation, route, message.args]);
+        const content = contents.get(route.documentId || route.frameId);
+        if (!content) throw new Error("Document missing");
+        return { ok: true, result: content(message.operation, message.args) };
+      },
+    },
+    tabGroups: {
+      async query() { return [...groups.values()].map(clone); },
+      async get(id) { if (!groups.has(id)) throw new Error("No group"); return clone(groups.get(id)); },
+      async update(id, props) { return clone(Object.assign(groups.get(id), props)); },
+    },
+    webNavigation: { async getAllFrames({ tabId }) { return clone(docs.get(tabId) || []); } },
+    debugger: {
+      async attach(target) { calls.push(["attach", target.tabId]); },
+      async detach(target) { calls.push(["detach", target.tabId]); },
+      async sendCommand(target, method, args) {
+        calls.push([method, target.tabId, args]);
+        if (method === "Page.getLayoutMetrics") return { cssVisualViewport: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } };
+        if (method === "Page.captureScreenshot") return { data: "fake-png" };
+        return {};
+      },
+    },
+  };
+  return { api, calls, tabs, windows, groups, docs, contents };
+}
+
+test("group is silent, concurrent leases are independent, and auto-cleanup never removes user tabs", async () => {
+  const fixture = fakeChrome();
+  let now = 100;
+  const bridge = new Controller(fixture.api, () => now);
+  const args = { clientId: first };
+  const workspace = await bridge.dispatch("workspace.enter", { ...args, name: "🤖 Agent" });
+  const tab = await bridge.dispatch("tab.open", { ...args, workspaceId: workspace.id, url: "https://example.com/" });
+  assert.equal(tab.active, false);
+  assert.equal(fixture.tabs.get(1).active, true);
+  assert.deepEqual(await fixture.api.tabGroups.get(tab.groupId), { id: tab.groupId, title: "🤖 Agent", color: "blue", collapsed: true, windowId: 1 });
+  assert.equal((await bridge.dispatch("workspace.enter", { clientId: second, name: "Agent" })).id, workspace.id);
+  await fixture.api.tabs.group({ tabIds: [2], groupId: tab.groupId });
+  now += LEASE_MS - 1;
+  assert.equal((await bridge.dispatch("runner.heartbeat", { clientId: second })).renewed, 1);
+  now += 10;
+  await bridge.tick();
+  assert.ok(fixture.tabs.has(tab.tabId));
+  assert.equal((await bridge.dispatch("workspace.complete", { clientId: second, workspaceId: workspace.id })).removed, true);
+  assert.equal(fixture.tabs.has(tab.tabId), false);
+  assert.equal(fixture.tabs.has(2), true);
+  assert.equal(fixture.tabs.get(2).groupId, tab.groupId);
+});
+
+test("window mode explicitly asks for no focus and keepWorkspace prevents expiry cleanup", async () => {
+  const fixture = fakeChrome();
+  let now = 0;
+  const bridge = new Controller(fixture.api, () => now);
+  const tab = await bridge.dispatch("tab.open", { clientId: first, mode: "window", url: "about:blank", waitLoad: true });
+  assert.equal(tab.loaded, true);
+  const create = fixture.calls.find(([event]) => event === "windows.create");
+  assert.deepEqual(create[1], { focused: false, type: "normal", width: 1280, height: 800, url: "about:blank" });
+  assert.equal(tab.groupId, null);
+  assert.equal((await bridge.dispatch("workspace.keep", { clientId: first, workspaceId: tab.workspaceId })).kept, true);
+  await bridge.dispatch("runner.release", { clientId: first });
+  now += LEASE_MS * 2;
+  await bridge.tick();
+  assert.equal(fixture.tabs.has(tab.tabId), true);
+  assert.equal((await bridge.dispatch("workspace.list")).workspaces[0].ephemeral, false);
+});
+
+test("takeover blocks writes, expression waits, foreground selection and cleanup; only current capsule can restore", async () => {
+  const fixture = fakeChrome();
+  const bridge = new Controller(fixture.api);
+  const tab = await bridge.dispatch("tab.open", { clientId: first });
+  const frame = { frameId: 0, parentFrameId: -1, documentId: "a", url: "https://user.example" };
+  fixture.docs.set(1, [frame]);
+  fixture.contents.set("a", (operation) => operation === "hasSelector" ? true : { title: "User" });
+  const held = await bridge.dispatch("ownership.set", { owner: "user" });
+  assert.equal(held.ownership, "user");
+  for (const [method, args] of [["tab.open", {}], ["page.eval", { expr: "location.href" }], ["page.waitFor", { expr: "true" }],
+    ["tab.select", { activate: true }], ["page.screenshot", {}], ["tab.close", {}], ["workspace.keep", {}]]) {
+    await assert.rejects(bridge.dispatch(method, { clientId: first, tabId: 1, ...args }), (error) => error.pausedByUser === true);
+  }
+  await assert.rejects(bridge.dispatch("ownership.set", { owner: "agent" }), /cannot unlock/);
+  assert.equal((await bridge.dispatch("ui.hidePill")).hidden, false);
+  assert.equal((await bridge.dispatch("tab.select", { clientId: first, tabId: 1 })).tabId, 1);
+  assert.equal((await bridge.dispatch("page.waitFor", { tabId: 1, selector: "body" })).found, true);
+  await bridge.dispatch("runner.release", { clientId: first });
+  assert.ok(fixture.tabs.has(tab.tabId));
+  const restored = new Controller(fixture.api);
+  assert.equal((await restored.dispatch("status")).ownership, "user");
+  const sender = { id: fixture.api.runtime.id, frameId: 0, tab: fixture.tabs.get(1), documentId: "a", url: frame.url };
+  await assert.rejects(restored.fromContent({ action: "return", ownerStamp: held.ownerStamp }, { ...sender, id: "website" }), /Invalid/);
+  await assert.rejects(restored.fromContent({ action: "return", ownerStamp: held.ownerStamp - 1 }, sender), /Stale/);
+  await assert.rejects(restored.fromContent({ action: "return", ownerStamp: held.ownerStamp }, { ...sender, documentId: "old" }), /no longer/);
+  assert.equal((await restored.fromContent({ action: "return", ownerStamp: held.ownerStamp }, sender)).ownership, "agent");
+  await restored.tick();
+  assert.equal(fixture.tabs.has(tab.tabId), false);
+});
+
+test("group adapters warn about nesting and discard returns observed results", async () => {
+  const fixture = fakeChrome();
+  const bridge = new Controller(fixture.api);
+  const tab = await bridge.dispatch("tab.open", { clientId: first });
+  fixture.tabs.get(tab.tabId).refuseDiscard = true;
+  const group = await bridge.dispatch("folder.create", { label: "Phi", tabIds: [2, tab.tabId], kind: "zen-folder", parentFolderId: 99 });
+  assert.equal(group.title, "Phi");
+  assert.equal(group.token, group.folderId);
+  assert.equal(group.parentFolderId, null);
+  assert.equal(group.downgraded, true);
+  assert.deepEqual(group.tabs.map((item) => item.tabId), [2, tab.tabId]);
+  const result = await bridge.dispatch("tab.unload", { tabIds: [1, 2, tab.tabId, 12345] });
+  assert.deepEqual(result, { unloadedCount: 1, unloadedTabIds: [2], failedTabIds: [tab.tabId, 12345], skippedTabIds: [1] });
+  assert.equal((await bridge.dispatch("folder.unload", { folderId: group.token })).collapsed, true);
+  assert.equal((await bridge.dispatch("folder.ungroup", { folderId: group.token })).ungrouped, true);
+});
+
+test("frame refs route by active document, filter challenges, and only requested input attaches debugger", async () => {
+  const fixture = fakeChrome();
+  const bridge = new Controller(fixture.api);
+  const main = { frameId: 0, parentFrameId: -1, documentId: "main", url: "https://user.example/" };
+  const child = { frameId: 17, parentFrameId: 0, documentId: "child", url: "https://other.example/" };
+  const challenge = { frameId: 24, parentFrameId: 0, documentId: "captcha", url: "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/" };
+  fixture.docs.set(1, [main, child, challenge]);
+  const info = { url: main.url, title: "Main", w: 800, h: 600, challenge: false };
+  const box = { index: 0, left: 100, top: 120, width: 400, height: 380, x: 101, y: 121, visible: true, transformed: false };
+  fixture.contents.set("main", (operation) => operation === "framePoint" ? true : operation === "info" ? info : operation === "geometry" ? { info, frames: [box] }
+    : { info, title: "Main", text: "Main", url: main.url, frames: [box], headings: [], elements: [] });
+  fixture.contents.set("child", (operation, args) => {
+    if (operation === "geometry") return { index: 0, info: { w: 398, h: 378 }, frames: [] };
+    if (operation === "scan") return { info, url: child.url, text: `@${args.framePrefix}5 button Child`, frames: [], headings: [], elements: [{ ref: `${args.framePrefix}5` }] };
+    assert.equal(args.target, "@5");
+    return operation === "point" ? { x: 20, y: 30 } : { dispatched: true, trusted: false };
+  });
+  const params = { tabId: 1, clientId: first };
+  const scan = await bridge.dispatch("page.scan", params);
+  assert.match(scan.text, /@f17_5 button Child/);
+  assert.equal(scan.challenge, true);
+  assert.equal(fixture.calls.some((entry) => entry[3]?.documentId === "captcha"), false);
+  await assert.rejects(bridge.dispatch("page.click", { ...params, clientId: second, target: "@f17_5" }), /foreign/);
+  assert.equal((await bridge.dispatch("page.click", { ...params, target: "@f17_5" })).trusted, false);
+  assert.equal(fixture.calls.some(([event]) => event === "attach"), false);
+  assert.equal((await bridge.dispatch("page.click", { ...params, target: "@f17_5", trusted: true })).trusted, true);
+  const mouse = fixture.calls.find(([event, , args]) => event === "Input.dispatchMouseEvent" && args.type === "mousePressed");
+  assert.deepEqual([mouse[2].x, mouse[2].y], [121, 151]);
+  assert.ok(fixture.calls.some(([event]) => event === "detach"));
+  assert.equal((await bridge.dispatch("page.screenshot", params)).base64, "fake-png");
+  fixture.docs.set(1, [main, { ...child, documentId: "next" }]);
+  await assert.rejects(bridge.dispatch("page.click", { ...params, target: "@f17_5" }), /Stale/);
+});
+
+test("popup child tabs spawned from active agent tabs are tracked and cleaned up without touching user tabs", async () => {
+  const fixture = fakeChrome();
+  let now = 100;
+  const bridge = new Controller(fixture.api, () => now);
+  const args = { clientId: first };
+  const workspace = await bridge.dispatch("workspace.enter", { ...args, name: "🤖 Agent" });
+  const parent = await bridge.dispatch("tab.open", { ...args, workspaceId: workspace.id, url: "https://sspai.com/" });
+  const child = { id: 90, openerTabId: parent.tabId, windowId: 1, groupId: parent.groupId, incognito: false, active: false, status: "complete", url: "https://sspai.com/post/120108" };
+  fixture.tabs.set(child.id, child);
+  await bridge.onTabCreated(child);
+  const userChild = { id: 91, openerTabId: 1, windowId: 1, groupId: parent.groupId, incognito: false, active: false, status: "complete", url: "https://user.example/child" };
+  fixture.tabs.set(userChild.id, userChild);
+  await bridge.onTabCreated(userChild);
+  await bridge.dispatch("runner.release", { ...args, workspaceId: workspace.id });
+  assert.equal(fixture.tabs.has(parent.tabId), false, "Agent parent tab should be closed");
+  assert.equal(fixture.tabs.has(child.id), false, "Popup child tab from active agent tab should be closed");
+  assert.equal(fixture.tabs.has(userChild.id), true, "User-opened tab must never be closed");
+});

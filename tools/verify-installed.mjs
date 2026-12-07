@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { EXTENSION_ID, HOST_NAME, VERSION } from "../extension/shared.mjs";
+import { chromeManifest, extensionPlan, macNativeManifestDir, regDefault, runtimePlan, runtimePlanMac, skillPlan, skillTargets, verifyRegistration, wrapNode, wrapPosixNode } from "../install-checks.mjs";
+import { probeNative } from "./probe-native.mjs";
+
+try {
+  const home = realpathSync(homedir());
+  const root = join(home, ".chrome-agent-bridge");
+  const app = join(root, "app");
+  const isMac = process.platform === "darwin";
+  const manifestName = `${HOST_NAME}.json`;
+  let registered, wrapper, expectedWrapperBytes;
+
+  if (isMac) {
+    registered = join(macNativeManifestDir(home), manifestName);
+    wrapper = join(app, "host", "host.sh");
+    const template = readFileSync(new URL("../host/host.sh", import.meta.url), "utf8");
+    expectedWrapperBytes = wrapPosixNode(template, realpathSync(process.execPath));
+    const extLocal = join(root, "extension");
+    for (const entry of extensionPlan) {
+      const source = readFileSync(new URL(`../extension/${entry}`, import.meta.url));
+      assert.ok(source.equals(readFileSync(join(extLocal, entry))), `Local extension readback mismatch: ${entry}`);
+    }
+  } else {
+    const expectedPath = join(app, manifestName);
+    registered = regDefault();
+    assert.ok(registered, "Chrome Native Messaging registration is absent");
+    verifyRegistration(registered, expectedPath);
+    wrapper = join(app, "host", "host.cmd");
+    const template = readFileSync(new URL("../host/host.cmd", import.meta.url), "utf8");
+    expectedWrapperBytes = wrapNode(template, realpathSync(process.execPath));
+  }
+
+  const host = JSON.parse(readFileSync(registered, "utf8"));
+  const expected = chromeManifest(JSON.parse(readFileSync(new URL("../extension/manifest.json", import.meta.url), "utf8")), wrapper);
+  assert.deepEqual(host, expected);
+  assert.ok(expectedWrapperBytes.equals(readFileSync(wrapper)), "Installed wrapper differs from the expected launcher");
+  for (const entry of (isMac ? runtimePlanMac : runtimePlan).filter((f) => !f.endsWith(".sh") && !f.endsWith(".cmd"))) {
+    const source = readFileSync(new URL(`../${entry}`, import.meta.url));
+    assert.ok(source.equals(readFileSync(join(app, entry))), `Runtime readback mismatch: ${entry}`);
+  }
+  const targets = skillTargets(home);
+  for (const target of targets) for (const entry of skillPlan) {
+    const source = readFileSync(new URL(`../skill/${entry}`, import.meta.url));
+    assert.ok(source.equals(readFileSync(join(target, entry))), `Skill readback mismatch: ${entry}`);
+  }
+  const probe = await probeNative(wrapper);
+  assert.equal(probe.bridgeVersion, VERSION);
+  const label = isMac ? "macOS NativeMessagingHosts" : "HKCU";
+  const launcherName = isMac ? "host.sh" : "host.cmd";
+  console.log(`PASS: ${label}, fixed extension ${EXTENSION_ID}, manifest, ${targets.length} Skill locations, ${launcherName} without PATH, framed ping/RPC and authenticated /health on ${probe.port}; host exit ${probe.nativeExit}`);
+} catch (error) { console.error(`[verify] ${error.message}`); process.exitCode = 1; }

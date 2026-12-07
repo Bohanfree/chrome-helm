@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { EXTENSION_ID, HOST_NAME } from "../extension/shared.mjs";
+import { startHttp } from "../host/http.mjs";
+import { checkInstall, chromeManifest, extensionId, installFiles, macNativeManifestDir, safePath, skillTargets, uninstallFiles, verifyRegistration, wrapNode, wrapPosixNode } from "../install-checks.mjs";
+import { isolatedTemp } from "../tools/probe-native.mjs";
+
+const runner = fileURLToPath(new URL("../skill/scripts/runner.mjs", import.meta.url));
+
+async function fakeRunner(t, code, respond) {
+  const temp = isolatedTemp("chrome-agent-client-");
+  t.after(temp.cleanup);
+  const calls = [];
+  const { server, info } = await startHttp({ preferredPort: 0, dispatch: async (method, params) => {
+    calls.push({ method, params });
+    return { ok: true, result: await respond(method, params) };
+  } });
+  t.after(() => { server.close(); server.closeAllConnections?.(); });
+  mkdirSync(join(temp.directory, ".chrome-agent-bridge"));
+  writeFileSync(join(temp.directory, ".chrome-agent-bridge", "bridge.json"), JSON.stringify(info));
+  const child = spawn(process.execPath, [runner], { env: { ...process.env, USERPROFILE: temp.directory, HOME: temp.directory }, windowsHide: true });
+  let stdout = "", stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (part) => { stdout += part; });
+  child.stderr.setEncoding("utf8").on("data", (part) => { stderr += part; });
+  child.stdin.end(code, "utf8");
+  const [exit] = await once(child, "close");
+  assert.equal(stdout.includes(info.token) || stderr.includes(info.token), false, "A runner printed credential material");
+  return { stdout, stderr, exit, calls };
+}
+
+test("runner batches UTF-8, matches Zen/Phi helpers, diffs and caps snapshots, and releases its lease", { timeout: 12_000 }, async (t) => {
+  let scans = 0;
+  const outcome = await fakeRunner(t, `
+await enterWorkspace('🤖 Agent')
+await openTab('https://example.com')
+await click('@f17_5', { trusted: true })
+await createTabGroup(32, { title: '测试', space: 'Agent' })
+await unloadGroup(33)
+const first = await viewportSnapshot()
+const second = await compactSnapshot({ diff: true })
+const capped = await viewportSnapshot({ maxChars: 30 })
+const tokenExposed = 'token' in readBridgeInfo()
+await keepWorkspace()
+return { first, second, cap: capped.length, tokenExposed }
+`, (method) => {
+    if (method === "workspace.enter") return { workspaceId: "agent-demo", ephemeral: true };
+    if (method === "tab.open") return { workspaceId: "agent-demo", tabId: 32 };
+    if (method === "page.scan") return { url: "https://example.com", title: "标题", text: (++scans > 1 ? "旧\n新" : "旧"), challenge: true };
+    return {};
+  });
+  assert.equal(outcome.exit, 0, outcome.stderr);
+  const output = JSON.parse(outcome.stdout);
+  assert.match(output.first, /标题[\s\S]*验证码[\s\S]*可能来自嵌入组件[\s\S]*旧/);
+  assert.ok(output.second.endsWith("\n新"));
+  assert.equal(output.cap, 30);
+  assert.equal(output.tokenExposed, false);
+  const click = outcome.calls.find(({ method }) => method === "page.click").params;
+  assert.ok(click.trusted && click.tabId === 32 && click.leaseWorkspaceId === "agent-demo" && click.target === "@f17_5");
+  const group = outcome.calls.find(({ method }) => method === "folder.create").params;
+  assert.deepEqual([group.label, group.workspace, group.tabIds], ["测试", "Agent", [32]]);
+  const release = outcome.calls.at(-1);
+  assert.equal(release.method, "runner.release");
+  assert.equal(release.params.keepWorkspace, true);
+  assert.ok(outcome.calls.every(({ params }) => params.clientId === release.params.clientId));
+});
+
+test("snapshot challenge notices distinguish document-level vs aggregate/missing-info signals", { timeout: 12_000 }, async (t) => {
+  let step = 0;
+  const payloads = [
+    { url: "https://example.com", title: "文档验证", text: "", info: { w: 800, h: 600, sy: 0, ph: 600, webdriver: false, challenge: true }, challenge: true },
+    { url: "https://example.com", title: "嵌入组件", text: "正常正文", info: { w: 800, h: 600, sy: 0, ph: 600, webdriver: false, challenge: false }, challenge: true },
+    { url: "https://example.com", title: "无Info", text: "兜底正文", challenge: true }
+  ];
+  const outcome = await fakeRunner(t, `
+const docHit = await viewportSnapshot()
+const aggHit = await viewportSnapshot()
+const missingInfo = await viewportSnapshot()
+return { docHit, aggHit, missingInfo }
+`, () => payloads[step++]);
+  assert.equal(outcome.exit, 0, outcome.stderr);
+  const out = JSON.parse(outcome.stdout);
+  assert.match(out.docHit, /当前文档检测到验证码或浏览器挑战：停止对此文档的操作/);
+  assert.match(out.aggHit, /检测到验证码或浏览器挑战信号（可能来自嵌入组件）[\s\S]*正常正文/);
+  assert.match(out.missingInfo, /检测到验证码或浏览器挑战信号（可能来自嵌入组件）[\s\S]*兜底正文/);
+});
+
+for (const [signal, expected] of [["SIGINT", 130], ["SIGTERM", 143]]) {
+  test(`runner ${signal} handler waits for an in-flight enter and releases before exit`, { timeout: 12_000 }, async (t) => {
+    const outcome = await fakeRunner(t, `
+const opening = enterWorkspace('Agent')
+process.emit('${signal}')
+await opening
+await sleep(3500)
+`, async (method) => {
+      if (method === "workspace.enter") { await new Promise((resolve) => setTimeout(resolve, 150)); return { workspaceId: "agent-signal" }; }
+      return {};
+    });
+    assert.equal(outcome.exit, expected, outcome.stderr);
+    assert.deepEqual(outcome.calls.map(({ method }) => method), ["workspace.enter", "runner.release"]);
+    assert.equal(outcome.calls.at(-1).params.leaseWorkspaceId, "agent-signal");
+  });
+}
+
+test("fixed RSA Extension ID, exact origin, and UTF-8 wrapper / Windows skill paths", (t) => {
+  const temp = isolatedTemp("chrome-agent-install-");
+  t.after(temp.cleanup);
+  const ext = JSON.parse(readFileSync(new URL("../extension/manifest.json", import.meta.url), "utf8"));
+  assert.equal(extensionId(ext.key), EXTENSION_ID);
+  assert.equal(ext.manifest_version, 3);
+  assert.equal(ext.content_scripts[0].all_frames, true);
+  assert.equal(ext.background.type, "module");
+  assert.deepEqual(ext.host_permissions, ["http://*/*", "https://*/*"]);
+  const launcher = join(temp.directory, "host.cmd");
+  assert.deepEqual(chromeManifest(ext, launcher), { name: HOST_NAME, description: "Chrome Agent Bridge Native Messaging Host", path: launcher, type: "stdio",
+    allowed_origins: [`chrome-extension://${EXTENSION_ID}/`] });
+  assert.throws(() => chromeManifest({ ...ext, version: "0.0.0" }, launcher), /identity/);
+  const wrapper = wrapNode(readFileSync(new URL("../host/host.cmd", import.meta.url), "utf8"), join(temp.directory, "路径", "node.exe")).toString("utf8");
+  assert.match(wrapper, /路径[\\/]node\.exe" "%~dp0main\.mjs"/);
+  assert.match(wrapper, /chcp\.com" 65001 >nul\r\n/);
+  assert.throws(() => wrapNode("@@NODE_EXE@@", "node.exe"), /absolute/);
+  assert.equal(skillTargets(temp.directory).length, 5);
+  const redirected = join(temp.directory, "pi-data");
+  mkdirSync(redirected);
+  symlinkSync(redirected, join(temp.directory, ".pi"), "junction");
+  assert.ok(skillTargets(temp.directory).includes(join(redirected, "agent", "skills", "chrome-browser")));
+  assert.throws(() => verifyRegistration(launcher, join(temp.directory, "other.cmd")), /another/);
+  const posixWrapper = wrapPosixNode(readFileSync(new URL("../host/host.sh", import.meta.url), "utf8"), "/opt/homebrew/bin/node").toString("utf8");
+  assert.match(posixWrapper, /^#!\/bin\/sh\n/);
+  assert.match(posixWrapper, /exec '\/opt\/homebrew\/bin\/node' "\$\{0%\/\*}\/main\.mjs"/);
+  assert.throws(() => wrapPosixNode("@@NODE_EXE@@", "node"), /absolute/);
+  assert.throws(() => wrapPosixNode("@@NODE_EXE@@", "/tmp/bad'quote/node"), /safe/);
+  assert.equal(macNativeManifestDir("/Users/demo"), join("/Users/demo", "Library", "Application Support", "Google", "Chrome", "NativeMessagingHosts"));
+});
+
+test("installer refuses traversal, redirected directories, and unowned changes; uninstall preserves edits", (t) => {
+  const temp = isolatedTemp("chrome-agent-owned-");
+  t.after(temp.cleanup);
+  const root = join(temp.directory, "root");
+  const outside = join(temp.directory, "outside");
+  mkdirSync(outside);
+  assert.throws(() => safePath(root, "../outside"), /Invalid/);
+  installFiles(root, [["SKILL.md", "v1"], ["scripts/runner.mjs", "one"]]);
+  installFiles(root, [["SKILL.md", "v2"], ["scripts/runner.mjs", "two"]]);
+  symlinkSync(outside, join(root, "escape"), "junction");
+  assert.throws(() => safePath(root, "escape/look.mjs"), /redirected/);
+  writeFileSync(join(root, "SKILL.md"), "personal edit", "utf8");
+  assert.throws(() => checkInstall(root, [["SKILL.md", "v3"]]), /unowned or modified/);
+  writeFileSync(join(root, "extra.txt"), "personal file", "utf8");
+  assert.deepEqual(uninstallFiles(root, ["SKILL.md", "scripts/runner.mjs"]), [join(root, "SKILL.md")]);
+  assert.equal(existsSync(join(root, "scripts", "runner.mjs")), false);
+  assert.equal(readFileSync(join(root, "SKILL.md"), "utf8"), "personal edit");
+  assert.equal(readFileSync(join(root, "extra.txt"), "utf8"), "personal file");
+});

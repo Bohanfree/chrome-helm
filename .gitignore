@@ -1,0 +1,8 @@
+.DS_Store
+Thumbs.db
+node_modules/
+*.log
+*.pem
+bridge.json
+.chrome-agent-install.json
+.chrome-agent-bridge/

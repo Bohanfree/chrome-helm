@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Chrome Agent Bridge",
+  "version": "1.0.0",
+  "minimum_chrome_version": "120",
+  "description": "Local, authenticated Chrome automation in the current profile.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2Pp8SHrGC9CdfnHkPHb3A5Z2SabvJGBkaCz/mkJB5V4GNH4yZo/0U2DJKa1LjSZA7vCUF5WU5zxblOPnKnJyIJWafuEjTdpUrDI9ANqhzVmpuJX2nSo0ur+z+Cu+KJLCVi4wb9UDPt5sQY8uGj0gw2Uwc70fE3oViVn84pFgfAVXa1i/DiyfD2VyewJZsmlXeyBkQkjFbbmDCCoj6SUGwOhHVb9VqwmkTMKeQ7irTerEXMxcy+wAb+5lYIXkPSU6RnH4rS8d9bjWh4JrUJq+MMeyP5MCxnEmHoMu3/wWPERfP0QcddNEgRIkAGts6x5cKC1vT8ekCMXBwS1W6kK8GwIDAQAB",
+  "permissions": ["tabs", "tabGroups", "scripting", "activeTab", "nativeMessaging", "debugger", "storage", "webNavigation", "alarms"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "Chrome Agent Bridge：显示接管胶囊" },
+  "content_scripts": [{
+    "matches": ["http://*/*", "https://*/*"],
+    "all_frames": true,
+    "js": ["content-core.js", "content.js"],
+    "run_at": "document_start"
+  }]
+}
