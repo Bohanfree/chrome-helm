@@ -1,12 +1,12 @@
-# Chrome Agent Bridge
+# ChromeHelm
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**让你每天正在用的原版 Google Chrome 直接变成极速、省 Token、后台静默干活的 AI 浏览器——不需要 `--remote-debugging-port`、不修改浏览器二进制、不用迁移到第三方套壳浏览器。**
+**让 AI 在后台独立窗口替你掌舵原版 Google Chrome——极速、省 Token、零打扰，不需要 `--remote-debugging-port`、不修改浏览器二进制、不用迁移到第三方套壳浏览器。**
 
-Chrome Agent Bridge（v1.0.0）通过 **MV3 解压扩展 + 本地 Node.js Native Messaging Host + 开箱即用 `chrome-browser` Skill**，支持 **Windows** 与 **macOS**，直接复用你日常 Chrome Profile 的全部登录态与扩展生态。
+ChromeHelm（v1.0.0）通过 **MV3 解压扩展 + 本地 Node.js Native Messaging Host + 开箱即用 `chrome-browser` Skill**，支持 **Windows** 与 **macOS**，直接复用你日常 Chrome Profile 的全部登录态与扩展生态。
 
-![Chrome Agent Bridge vs Ego Lite 实测对比](assets/benchmark-zh.svg)
+![ChromeHelm vs Ego Lite 实测对比](assets/benchmark-zh.svg)
 
 ---
 
@@ -28,7 +28,7 @@ Chrome Agent Bridge（v1.0.0）通过 **MV3 解压扩展 + 本地 Node.js Native
 
 同机实测（macOS，3 轮真实端到端交互：中文表单填写提交并验证 `httpbin.org/forms/post` 服务端回显、复杂 SPA 政务门户操作、站内搜索与滚动、后台截图），并结合 Windows 15 站 × 2 轮无人值守批采结果：
 
-| 对比维度 | **Chrome Agent Bridge**（默认 DOM 模式） | **Ego Lite**（`ego-browser` CLI） | 实测差距 |
+| 对比维度 | **ChromeHelm**（默认 DOM 模式） | **Ego Lite**（`ego-browser` CLI） | 实测差距 |
 |---|---:|---:|---|
 | **视口快照 Token（中位数）** | **366 tokens** | 1,722 tokens | **省 78.7% Token**（体积仅约 1/4.7） |
 | **视口快照 Token（均值）** | **383 tokens** | 1,245 tokens | **省 69.2% Token** |
@@ -57,15 +57,15 @@ Chrome Agent Bridge（v1.0.0）通过 **MV3 解压扩展 + 本地 Node.js Native
 
 **Windows（PowerShell）：**
 ```powershell
-git clone https://github.com/Bohanfree/chrome-agent-bridge.git
-cd chrome-agent-bridge
+git clone https://github.com/Bohanfree/chrome-helm.git
+cd chrome-helm
 node install_win.mjs
 ```
 
 **macOS：**
 ```bash
-git clone https://github.com/Bohanfree/chrome-agent-bridge.git
-cd chrome-agent-bridge
+git clone https://github.com/Bohanfree/chrome-helm.git
+cd chrome-helm
 node install_mac.mjs
 ```
 

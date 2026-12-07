@@ -1,12 +1,12 @@
-# Chrome Agent Bridge
+# ChromeHelm
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**Turn your everyday Google Chrome into a fast, low-token, silently-controlled AI browser — without `--remote-debugging-port`, without binary patches, and without migrating to a third-party wrapper browser.**
+**Let AI take the helm of your everyday Google Chrome — fast, ultra-low-token, and silently isolated in an unfocused background window, without `--remote-debugging-port`, without binary patches, and without switching to a third-party wrapper browser.**
 
-Chrome Agent Bridge (v1.0.0) connects AI agents directly to your logged-in Chrome profile on **Windows** and **macOS** through a Manifest V3 extension, a local Node.js Native Messaging Host, and a ready-to-use `chrome-browser` Skill.
+ChromeHelm (v1.0.0) connects AI agents directly to your logged-in Chrome profile on **Windows** and **macOS** through a Manifest V3 extension, a local Node.js Native Messaging Host, and a ready-to-use `chrome-browser` Skill.
 
-![Chrome Agent Bridge vs Ego Lite Benchmark](assets/benchmark-en.svg)
+![ChromeHelm vs Ego Lite Benchmark](assets/benchmark-en.svg)
 
 ---
 
@@ -24,11 +24,11 @@ Chrome Agent Bridge (v1.0.0) connects AI agents directly to your logged-in Chrom
 
 ---
 
-## Real-World Benchmark: Chrome Agent Bridge vs Ego Lite
+## Real-World Benchmark: ChromeHelm vs Ego Lite
 
 Measured on the same machine (macOS, 3 rounds across real interactive tasks: UTF-8 form submission with server-side POST echo verification on `httpbin.org/forms/post`, a complex SPA portal, search + scroll, and background screenshots), plus a 15-site × 2-round unattended batch test on Windows.
 
-| Dimension | **Chrome Agent Bridge** (default DOM mode) | **Ego Lite** (`ego-browser` CLI) | Advantage |
+| Dimension | **ChromeHelm** (default DOM mode) | **Ego Lite** (`ego-browser` CLI) | Advantage |
 |---|---:|---:|---|
 | **Snapshot Token Cost (median)** | **366 tokens** | 1,722 tokens | **-78.7% tokens** (4.7× leaner) |
 | **Snapshot Token Cost (mean)** | **383 tokens** | 1,245 tokens | **-69.2% tokens** |
@@ -57,15 +57,15 @@ Measured on the same machine (macOS, 3 rounds across real interactive tasks: UTF
 
 **Windows (PowerShell):**
 ```powershell
-git clone https://github.com/Bohanfree/chrome-agent-bridge.git
-cd chrome-agent-bridge
+git clone https://github.com/Bohanfree/chrome-helm.git
+cd chrome-helm
 node install_win.mjs
 ```
 
 **macOS:**
 ```bash
-git clone https://github.com/Bohanfree/chrome-agent-bridge.git
-cd chrome-agent-bridge
+git clone https://github.com/Bohanfree/chrome-helm.git
+cd chrome-helm
 node install_mac.mjs
 ```
 

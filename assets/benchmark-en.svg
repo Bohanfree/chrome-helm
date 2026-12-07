@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 600" width="920" height="600" role="img" aria-label="Chrome Agent Bridge vs Ego Lite Real Interaction Benchmark">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 600" width="920" height="600" role="img" aria-label="ChromeHelm vs Ego Lite Real Interaction Benchmark">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#0b1220"/>
@@ -18,7 +18,7 @@
   <rect x="1" y="1" width="918" height="598" rx="17" fill="none" stroke="#1e293b" stroke-width="2"/>
 
   <!-- Header -->
-  <text x="36" y="46" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700">Chrome Agent Bridge vs Ego Lite — Real Interaction Benchmark</text>
+  <text x="36" y="46" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700">ChromeHelm vs Ego Lite — Real Interaction Benchmark</text>
   <text x="36" y="72" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13">Same-machine test (macOS · default debugger-free DOM mode · 3-round medians · shorter bar = faster / leaner)</text>
 
   <!-- Top KPI Cards -->
@@ -52,8 +52,8 @@
   <text x="56" y="238" fill="#e2e8f0" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="700">6 Key Metrics Comparison</text>
 
   <!-- Panel Legend -->
-  <rect x="572" y="227" width="12" height="12" rx="3" fill="url(#accent)"/>
-  <text x="590" y="238" fill="#e2e8f0" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="12" font-weight="600">Chrome Agent Bridge</text>
+  <rect x="628" y="227" width="12" height="12" rx="3" fill="url(#accent)"/>
+  <text x="646" y="238" fill="#e2e8f0" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="12" font-weight="600">ChromeHelm</text>
   <rect x="748" y="227" width="12" height="12" rx="3" fill="#475569"/>
   <text x="766" y="238" fill="#94a3b8" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="12">Ego Lite</text>
 
@@ -119,5 +119,5 @@
 
   <!-- Footer -->
   <text x="36" y="564" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">Scope: UTF-8 form POST echo (httpbin.org/forms/post), SPA portal interaction, search + scroll, and background screenshot.</text>
-  <text x="36" y="582" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">Windows 15-site × 2-round unattended batch: Chrome Agent Bridge completed 30/30; Ego Lite halted on site #1 (local-network permission prompt).</text>
+  <text x="36" y="582" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">Windows 15-site × 2-round unattended batch: ChromeHelm completed 30/30; Ego Lite halted on site #1 (local-network permission prompt).</text>
 </svg>
