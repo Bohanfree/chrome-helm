@@ -97,7 +97,7 @@ export function enterWorkspace(nameOrOpts = "Agent", opts = {}) {
   return enroll(async () => {
     const result = await rpc("workspace.enter", { ...args, ephemeral: args?.autoClose !== false });
     state.workspace = result?.workspaceId ?? state.workspace;
-    state.mode = result?.mode ?? args?.mode ?? "group";
+    state.mode = result?.mode ?? args?.mode ?? "window";
     return result;
   });
 }

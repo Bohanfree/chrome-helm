@@ -15,10 +15,10 @@ Chrome Agent Bridge（v1.0.0）通过 **MV3 解压扩展 + 本地 Node.js Native
 | 核心能力 | 实际使用体验 |
 |---|---|
 | **直接复用日常 Chrome** | 继承你日常 Chrome 里的全部登录态、Cookie、扩展与代理配置；不复制 Cookie、不改 Chrome 二进制和快捷方式、**Chrome 自动升级不掉桥**。 |
-| **后台静默干活不抢屏** | 默认在折叠的 `🤖 Agent` 标签组中静默打开后台标签（`active: false`），不抢占你当前窗口焦点；任务结束自动清理创建的临时标签及网页 `target="_blank"` 弹出的子标签（按 `openerTabId` 追踪），绝不误删你的原有标签。 |
+| **独立无焦点后台窗口不打扰主屏** | 默认采用独立无焦点 1280×800 后台窗口（`mode: 'window'`）干活，你正在看的主窗口标签栏彻底保持干净、绝不冒出多余标签组；任务结束自动清理创建的临时标签与网页 `target="_blank"` 弹出的子标签（按 `openerTabId` 追踪）并自动收起关闭临时窗口，绝不误删你的原有标签。（仍可选 `{ mode: 'group' }` 折叠标签组模式。） |
 | **极省 Token 网页阅读** | `viewportSnapshot()` 视口紧凑扫描（穿透开放 Shadow DOM 与可见 iframe，生成 `@f17_5` 精简引用）+ `readerArticle()` 正文直抽，大幅压缩上下文消耗。 |
 | **毫秒级无横幅键鼠交互** | 默认 DOM `click` / `fill` / `scroll` / `type` 仅需 **4–10 ms**，**完全不挂载 `chrome.debugger`（顶部不弹黄色调试横幅）**，日常读网页、填表、搜索、滚动丝滑无打扰。 |
-| **按需截图与独立窗口模式** | 需要时支持 `screenshot()` 后台截图与 `{ trusted: true }` 原生输入（用完即卸载调试器）；也支持 `{ mode: 'window' }` 独立无焦点 1280×800 工作窗口。 |
+| **按需截图与原生输入** | 需要时支持 `screenshot()` 后台截图与 `{ trusted: true }` 原生输入，调用结束立即卸载调试器。 |
 | **防失控人工接管胶囊** | 右下角闭合 Shadow DOM 悬浮胶囊（`👤 你正在接管` / `交还 Agent`）。遇需人工介入的场景时，RPC 只能将控制权锁给用户、**绝不能自行解锁**，只有你本人真实点击才交还控制权。 |
 | **一键安装 5 端 Agent Skill** | 安装脚本自动同步 `chrome-browser` Skill 到 `.agents`、`.codex`、`.claude`、`.pi/agent`、`.gemini/antigravity`。 |
 

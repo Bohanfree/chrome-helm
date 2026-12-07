@@ -98,12 +98,12 @@ test("group is silent, concurrent leases are independent, and auto-cleanup never
   let now = 100;
   const bridge = new Controller(fixture.api, () => now);
   const args = { clientId: first };
-  const workspace = await bridge.dispatch("workspace.enter", { ...args, name: "🤖 Agent" });
+  const workspace = await bridge.dispatch("workspace.enter", { ...args, name: "🤖 Agent", mode: "group" });
   const tab = await bridge.dispatch("tab.open", { ...args, workspaceId: workspace.id, url: "https://example.com/" });
   assert.equal(tab.active, false);
   assert.equal(fixture.tabs.get(1).active, true);
   assert.deepEqual(await fixture.api.tabGroups.get(tab.groupId), { id: tab.groupId, title: "🤖 Agent", color: "blue", collapsed: true, windowId: 1 });
-  assert.equal((await bridge.dispatch("workspace.enter", { clientId: second, name: "Agent" })).id, workspace.id);
+  assert.equal((await bridge.dispatch("workspace.enter", { clientId: second, name: "Agent", mode: "group" })).id, workspace.id);
   await fixture.api.tabs.group({ tabIds: [2], groupId: tab.groupId });
   now += LEASE_MS - 1;
   assert.equal((await bridge.dispatch("runner.heartbeat", { clientId: second })).renewed, 1);
@@ -116,11 +116,12 @@ test("group is silent, concurrent leases are independent, and auto-cleanup never
   assert.equal(fixture.tabs.get(2).groupId, tab.groupId);
 });
 
-test("window mode explicitly asks for no focus and keepWorkspace prevents expiry cleanup", async () => {
+test("default window mode explicitly asks for no focus and keepWorkspace prevents expiry cleanup", async () => {
   const fixture = fakeChrome();
   let now = 0;
   const bridge = new Controller(fixture.api, () => now);
-  const tab = await bridge.dispatch("tab.open", { clientId: first, mode: "window", url: "about:blank", waitLoad: true });
+  const tab = await bridge.dispatch("tab.open", { clientId: first, url: "about:blank", waitLoad: true });
+  assert.equal(tab.mode, "window");
   assert.equal(tab.loaded, true);
   const create = fixture.calls.find(([event]) => event === "windows.create");
   assert.deepEqual(create[1], { focused: false, type: "normal", width: 1280, height: 800, url: "about:blank" });
@@ -136,7 +137,7 @@ test("window mode explicitly asks for no focus and keepWorkspace prevents expiry
 test("takeover blocks writes, expression waits, foreground selection and cleanup; only current capsule can restore", async () => {
   const fixture = fakeChrome();
   const bridge = new Controller(fixture.api);
-  const tab = await bridge.dispatch("tab.open", { clientId: first });
+  const tab = await bridge.dispatch("tab.open", { clientId: first, mode: "group" });
   const frame = { frameId: 0, parentFrameId: -1, documentId: "a", url: "https://user.example" };
   fixture.docs.set(1, [frame]);
   fixture.contents.set("a", (operation) => operation === "hasSelector" ? true : { title: "User" });
@@ -166,7 +167,7 @@ test("takeover blocks writes, expression waits, foreground selection and cleanup
 test("group adapters warn about nesting and discard returns observed results", async () => {
   const fixture = fakeChrome();
   const bridge = new Controller(fixture.api);
-  const tab = await bridge.dispatch("tab.open", { clientId: first });
+  const tab = await bridge.dispatch("tab.open", { clientId: first, mode: "group" });
   fixture.tabs.get(tab.tabId).refuseDiscard = true;
   const group = await bridge.dispatch("folder.create", { label: "Phi", tabIds: [2, tab.tabId], kind: "zen-folder", parentFolderId: 99 });
   assert.equal(group.title, "Phi");

@@ -188,7 +188,7 @@ export class Controller {
   }
   async open(args, client) {
     const url = safeUrl(args.url === undefined ? "about:blank" : args.url);
-    const mode = args.mode ?? "group";
+    const mode = args.mode ?? "window";
     if (!["group", "window"].includes(mode)) throw new Error("mode must be group or window");
     const item = args.workspaceId ? this.resolve(args.workspaceId) : this.workspaces.enter("Agent", mode, client);
     if (args.mode && item.mode !== mode) throw new Error("mode must match the selected workspace");
@@ -440,7 +440,7 @@ export class Controller {
     const client = args.clientId;
     switch (method) {
       case "workspace.enter": {
-        const mode = args.mode ?? "group";
+        const mode = args.mode ?? "window";
         if (!["group", "window"].includes(mode)) throw new Error("mode must be group or window");
         const item = this.workspaces.enter(nameOf(args.name), mode, this.client(args), { create: args.create !== false, keep: args.ephemeral === false || args.autoClose === false });
         await this.save();
