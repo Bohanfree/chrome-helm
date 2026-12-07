@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 600" width="920" height="600" role="img" aria-label="Chrome Agent Bridge vs Ego Lite 真实交互基准对比">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#111b2e"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="920" height="600" rx="18" fill="url(#bg)"/>
+  <rect x="1" y="1" width="918" height="598" rx="17" fill="none" stroke="#1e293b" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="36" y="46" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="24" font-weight="700">Chrome Agent Bridge vs Ego Lite — 真实交互基准对比</text>
+  <text x="36" y="72" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13">同机实测（macOS · 默认 DOM 零调试横幅模式 · 3 轮有效交互中位数 · 条形越短越快 / 越省）</text>
+
+  <!-- Top KPI Cards -->
+  <g transform="translate(36, 94)">
+    <rect width="200" height="94" rx="12" fill="#132038" stroke="#1e3a5f" stroke-width="1"/>
+    <text x="16" y="26" fill="#94a3b8" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12">快照 Token 节省（中位数）</text>
+    <text x="16" y="60" fill="#38bdf8" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="28" font-weight="800">-78.7%</text>
+    <text x="16" y="81" fill="#64748b" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="11">366 vs 1,722 tokens</text>
+  </g>
+  <g transform="translate(252, 94)">
+    <rect width="200" height="94" rx="12" fill="#132038" stroke="#1e3a5f" stroke-width="1"/>
+    <text x="16" y="26" fill="#94a3b8" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12">页面滚动速度优势</text>
+    <text x="16" y="60" fill="#34d399" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="28" font-weight="800">46×</text>
+    <text x="16" y="81" fill="#64748b" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="11">4 ms vs 184 ms</text>
+  </g>
+  <g transform="translate(468, 94)">
+    <rect width="200" height="94" rx="12" fill="#132038" stroke="#1e3a5f" stroke-width="1"/>
+    <text x="16" y="26" fill="#94a3b8" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12">核心交互端到端通过率</text>
+    <text x="16" y="60" fill="#34d399" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="28" font-weight="800">9 / 9</text>
+    <text x="16" y="81" fill="#64748b" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="11">100% vs 8/9（表单/SPA/搜索）</text>
+  </g>
+  <g transform="translate(684, 94)">
+    <rect width="200" height="94" rx="12" fill="#132038" stroke="#1e3a5f" stroke-width="1"/>
+    <text x="16" y="26" fill="#94a3b8" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12">后台截图成功率与耗时</text>
+    <text x="16" y="60" fill="#38bdf8" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="28" font-weight="800">3 / 3</text>
+    <text x="16" y="81" fill="#64748b" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="11">94 ms vs 369 ms（仅 1/3）</text>
+  </g>
+
+  <!-- Main Bar Comparison Panel -->
+  <rect x="36" y="208" width="848" height="332" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
+  <text x="56" y="238" fill="#e2e8f0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="15" font-weight="700">6 项关键指标实测对比</text>
+
+  <!-- Panel Legend -->
+  <rect x="572" y="227" width="12" height="12" rx="3" fill="url(#accent)"/>
+  <text x="590" y="238" fill="#e2e8f0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12" font-weight="600">Chrome Agent Bridge</text>
+  <rect x="748" y="227" width="12" height="12" rx="3" fill="#475569"/>
+  <text x="766" y="238" fill="#94a3b8" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12">Ego Lite</text>
+
+  <!-- Row 1: Snapshot Tokens (max 1722 -> 430px) -->
+  <g transform="translate(56, 260)">
+    <text x="0" y="14" fill="#cbd5e1" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="13" font-weight="600">视口快照 Token</text>
+    <text x="0" y="30" fill="#64748b" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="11">中位数（估算）</text>
+    <rect x="148" y="2" width="91" height="14" rx="4" fill="url(#accent)"/>
+    <text x="248" y="13" fill="#38bdf8" font-family="-apple-system, sans-serif" font-size="12" font-weight="700">366 tokens（省 78.7%）</text>
+    <rect x="148" y="20" width="430" height="14" rx="4" fill="#475569"/>
+    <text x="588" y="31" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="12">1,722 tokens（4.7×）</text>
+  </g>
+
+  <!-- Row 2: Scroll Latency (max 184 -> 430px) -->
+  <g transform="translate(56, 306)">
+    <text x="0" y="14" fill="#cbd5e1" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="13" font-weight="600">页面滚动 scroll</text>
+    <text x="0" y="30" fill="#64748b" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="11">中位数耗时</text>
+    <rect x="148" y="2" width="10" height="14" rx="4" fill="url(#green)"/>
+    <text x="167" y="13" fill="#34d399" font-family="-apple-system, sans-serif" font-size="12" font-weight="700">4 ms（快 46×）</text>
+    <rect x="148" y="20" width="430" height="14" rx="4" fill="#475569"/>
+    <text x="588" y="31" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="12">184 ms</text>
+  </g>
+
+  <!-- Row 3: Snapshot Latency (max 53.5 -> 430px) -->
+  <g transform="translate(56, 352)">
+    <text x="0" y="14" fill="#cbd5e1" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="13" font-weight="600">页面快照耗时</text>
+    <text x="0" y="30" fill="#64748b" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="11">中位数耗时</text>
+    <rect x="148" y="2" width="72" height="14" rx="4" fill="url(#accent)"/>
+    <text x="229" y="13" fill="#38bdf8" font-family="-apple-system, sans-serif" font-size="12" font-weight="700">9 ms（快 5.9×）</text>
+    <rect x="148" y="20" width="430" height="14" rx="4" fill="#475569"/>
+    <text x="588" y="31" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="12">53.5 ms</text>
+  </g>
+
+  <!-- Row 4: Click Latency (max 54.5 -> 430px) -->
+  <g transform="translate(56, 398)">
+    <text x="0" y="14" fill="#cbd5e1" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="13" font-weight="600">元素点击 click</text>
+    <text x="0" y="30" fill="#64748b" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="11">中位数耗时</text>
+    <rect x="148" y="2" width="79" height="14" rx="4" fill="url(#accent)"/>
+    <text x="236" y="13" fill="#38bdf8" font-family="-apple-system, sans-serif" font-size="12" font-weight="700">10 ms（快 5.5×）</text>
+    <rect x="148" y="20" width="430" height="14" rx="4" fill="#475569"/>
+    <text x="588" y="31" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="12">54.5 ms</text>
+  </g>
+
+  <!-- Row 5: Fill Latency (max 23 -> 430px) -->
+  <g transform="translate(56, 444)">
+    <text x="0" y="14" fill="#cbd5e1" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="13" font-weight="600">表单输入 fill</text>
+    <text x="0" y="30" fill="#64748b" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="11">中位数耗时</text>
+    <rect x="148" y="2" width="131" height="14" rx="4" fill="url(#accent)"/>
+    <text x="288" y="13" fill="#38bdf8" font-family="-apple-system, sans-serif" font-size="12" font-weight="700">7 ms（快 3.3×）</text>
+    <rect x="148" y="20" width="430" height="14" rx="4" fill="#475569"/>
+    <text x="588" y="31" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="12">23 ms</text>
+  </g>
+
+  <!-- Row 6: Screenshot Latency (max 369 -> 430px) -->
+  <g transform="translate(56, 490)">
+    <text x="0" y="14" fill="#cbd5e1" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="13" font-weight="600">后台截图</text>
+    <text x="0" y="30" fill="#64748b" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="11">成功轮次中位数</text>
+    <rect x="148" y="2" width="110" height="14" rx="4" fill="url(#accent)"/>
+    <text x="267" y="13" fill="#38bdf8" font-family="-apple-system, sans-serif" font-size="12" font-weight="700">94 ms（3/3 成功，快 3.9×）</text>
+    <rect x="148" y="20" width="430" height="14" rx="4" fill="#475569"/>
+    <text x="588" y="31" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="12">369 ms（仅 1/3 成功）</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="36" y="564" fill="#64748b" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="11">测试场景：中文表单服务端回显（httpbin.org/forms/post）、复杂 SPA 政务门户、站内搜索滚动与后台截图。</text>
+  <text x="36" y="582" fill="#64748b" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="11">Windows 15 站 × 2 轮无人值守批采补充实测：Chrome Agent Bridge 跑满 30/30，Ego Lite 首站因本地网络权限弹窗交还人工中断。</text>
+</svg>

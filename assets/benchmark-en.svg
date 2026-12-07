@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 600" width="920" height="600" role="img" aria-label="Chrome Agent Bridge vs Ego Lite Real Interaction Benchmark">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#111b2e"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="920" height="600" rx="18" fill="url(#bg)"/>
+  <rect x="1" y="1" width="918" height="598" rx="17" fill="none" stroke="#1e293b" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="36" y="46" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700">Chrome Agent Bridge vs Ego Lite — Real Interaction Benchmark</text>
+  <text x="36" y="72" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13">Same-machine test (macOS · default debugger-free DOM mode · 3-round medians · shorter bar = faster / leaner)</text>
+
+  <!-- Top KPI Cards -->
+  <g transform="translate(36, 94)">
+    <rect width="200" height="94" rx="12" fill="#132038" stroke="#1e3a5f" stroke-width="1"/>
+    <text x="16" y="26" fill="#94a3b8" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="12">Snapshot Token Savings</text>
+    <text x="16" y="60" fill="#38bdf8" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="28" font-weight="800">-78.7%</text>
+    <text x="16" y="81" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">366 vs 1,722 tokens (median)</text>
+  </g>
+  <g transform="translate(252, 94)">
+    <rect width="200" height="94" rx="12" fill="#132038" stroke="#1e3a5f" stroke-width="1"/>
+    <text x="16" y="26" fill="#94a3b8" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="12">Page Scroll Speedup</text>
+    <text x="16" y="60" fill="#34d399" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="28" font-weight="800">46×</text>
+    <text x="16" y="81" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">4 ms vs 184 ms</text>
+  </g>
+  <g transform="translate(468, 94)">
+    <rect width="200" height="94" rx="12" fill="#132038" stroke="#1e3a5f" stroke-width="1"/>
+    <text x="16" y="26" fill="#94a3b8" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="12">End-to-End Task Pass Rate</text>
+    <text x="16" y="60" fill="#34d399" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="28" font-weight="800">9 / 9</text>
+    <text x="16" y="81" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">100% vs 8/9 (Form / SPA / Search)</text>
+  </g>
+  <g transform="translate(684, 94)">
+    <rect width="200" height="94" rx="12" fill="#132038" stroke="#1e3a5f" stroke-width="1"/>
+    <text x="16" y="26" fill="#94a3b8" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="12">Background Screenshot</text>
+    <text x="16" y="60" fill="#38bdf8" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="28" font-weight="800">3 / 3</text>
+    <text x="16" y="81" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">94 ms vs 369 ms (only 1/3)</text>
+  </g>
+
+  <!-- Main Bar Comparison Panel -->
+  <rect x="36" y="208" width="848" height="332" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
+  <text x="56" y="238" fill="#e2e8f0" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="700">6 Key Metrics Comparison</text>
+
+  <!-- Panel Legend -->
+  <rect x="572" y="227" width="12" height="12" rx="3" fill="url(#accent)"/>
+  <text x="590" y="238" fill="#e2e8f0" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="12" font-weight="600">Chrome Agent Bridge</text>
+  <rect x="748" y="227" width="12" height="12" rx="3" fill="#475569"/>
+  <text x="766" y="238" fill="#94a3b8" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="12">Ego Lite</text>
+
+  <!-- Row 1 -->
+  <g transform="translate(56, 260)">
+    <text x="0" y="14" fill="#cbd5e1" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600">Snapshot Tokens</text>
+    <text x="0" y="30" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">Median (est.)</text>
+    <rect x="148" y="2" width="91" height="14" rx="4" fill="url(#accent)"/>
+    <text x="248" y="13" fill="#38bdf8" font-family="-apple-system, sans-serif" font-size="12" font-weight="700">366 tokens (-78.7%)</text>
+    <rect x="148" y="20" width="430" height="14" rx="4" fill="#475569"/>
+    <text x="588" y="31" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="12">1,722 tokens (4.7×)</text>
+  </g>
+
+  <!-- Row 2 -->
+  <g transform="translate(56, 306)">
+    <text x="0" y="14" fill="#cbd5e1" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600">Scroll Latency</text>
+    <text x="0" y="30" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">Median</text>
+    <rect x="148" y="2" width="10" height="14" rx="4" fill="url(#green)"/>
+    <text x="167" y="13" fill="#34d399" font-family="-apple-system, sans-serif" font-size="12" font-weight="700">4 ms (46× faster)</text>
+    <rect x="148" y="20" width="430" height="14" rx="4" fill="#475569"/>
+    <text x="588" y="31" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="12">184 ms</text>
+  </g>
+
+  <!-- Row 3 -->
+  <g transform="translate(56, 352)">
+    <text x="0" y="14" fill="#cbd5e1" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600">Snapshot Latency</text>
+    <text x="0" y="30" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">Median</text>
+    <rect x="148" y="2" width="72" height="14" rx="4" fill="url(#accent)"/>
+    <text x="229" y="13" fill="#38bdf8" font-family="-apple-system, sans-serif" font-size="12" font-weight="700">9 ms (5.9× faster)</text>
+    <rect x="148" y="20" width="430" height="14" rx="4" fill="#475569"/>
+    <text x="588" y="31" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="12">53.5 ms</text>
+  </g>
+
+  <!-- Row 4 -->
+  <g transform="translate(56, 398)">
+    <text x="0" y="14" fill="#cbd5e1" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600">Click Latency</text>
+    <text x="0" y="30" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">Median</text>
+    <rect x="148" y="2" width="79" height="14" rx="4" fill="url(#accent)"/>
+    <text x="236" y="13" fill="#38bdf8" font-family="-apple-system, sans-serif" font-size="12" font-weight="700">10 ms (5.5× faster)</text>
+    <rect x="148" y="20" width="430" height="14" rx="4" fill="#475569"/>
+    <text x="588" y="31" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="12">54.5 ms</text>
+  </g>
+
+  <!-- Row 5 -->
+  <g transform="translate(56, 444)">
+    <text x="0" y="14" fill="#cbd5e1" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600">Form Fill Latency</text>
+    <text x="0" y="30" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">Median</text>
+    <rect x="148" y="2" width="131" height="14" rx="4" fill="url(#accent)"/>
+    <text x="288" y="13" fill="#38bdf8" font-family="-apple-system, sans-serif" font-size="12" font-weight="700">7 ms (3.3× faster)</text>
+    <rect x="148" y="20" width="430" height="14" rx="4" fill="#475569"/>
+    <text x="588" y="31" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="12">23 ms</text>
+  </g>
+
+  <!-- Row 6 -->
+  <g transform="translate(56, 490)">
+    <text x="0" y="14" fill="#cbd5e1" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600">Screenshot</text>
+    <text x="0" y="30" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">Median (passed)</text>
+    <rect x="148" y="2" width="110" height="14" rx="4" fill="url(#accent)"/>
+    <text x="267" y="13" fill="#38bdf8" font-family="-apple-system, sans-serif" font-size="12" font-weight="700">94 ms (3/3 pass, 3.9× faster)</text>
+    <rect x="148" y="20" width="430" height="14" rx="4" fill="#475569"/>
+    <text x="588" y="31" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="12">369 ms (only 1/3 pass)</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="36" y="564" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">Scope: UTF-8 form POST echo (httpbin.org/forms/post), SPA portal interaction, search + scroll, and background screenshot.</text>
+  <text x="36" y="582" fill="#64748b" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11">Windows 15-site × 2-round unattended batch: Chrome Agent Bridge completed 30/30; Ego Lite halted on site #1 (local-network permission prompt).</text>
+</svg>

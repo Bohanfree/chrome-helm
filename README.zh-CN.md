@@ -1,46 +1,142 @@
-# Chrome Agent Bridge 1.0.0（Windows & macOS）
+# Chrome Agent Bridge
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-在日常 Chrome Profile 中使用 MV3 解压扩展、Node.js Native Messaging Host 和 `chrome-browser` Skill。复用当前 Profile 的登录态，不复制 Cookie，不修改 Chrome 二进制或快捷方式，不使用 `--remote-debugging-port`。与 [zen-browser-agent-bridge](https://github.com/Bohanfree/zen-browser-agent-bridge) 的 56 个公开 helper 对齐，Zen 的 `19222` 及 `zen-browser` Skill 不受影响。
+**让你每天正在用的原版 Google Chrome 直接变成极速、省 Token、后台静默干活的 AI 浏览器——不需要 `--remote-debugging-port`、不修改浏览器二进制、不用迁移到第三方套壳浏览器。**
+
+Chrome Agent Bridge（v1.0.0）通过 **MV3 解压扩展 + 本地 Node.js Native Messaging Host + 开箱即用 `chrome-browser` Skill**，支持 **Windows** 与 **macOS**，直接复用你日常 Chrome Profile 的全部登录态与扩展生态。
+
+![Chrome Agent Bridge vs Ego Lite 实测对比](assets/benchmark-zh.svg)
+
+---
+
+## 它能做什么？
+
+| 核心能力 | 实际使用体验 |
+|---|---|
+| **直接复用日常 Chrome** | 继承你日常 Chrome 里的全部登录态、Cookie、扩展与代理配置；不复制 Cookie、不改 Chrome 二进制和快捷方式、**Chrome 自动升级不掉桥**。 |
+| **后台静默干活不抢屏** | 默认在折叠的 `🤖 Agent` 标签组中静默打开后台标签（`active: false`），不抢占你当前窗口焦点；任务结束自动清理创建的临时标签及网页 `target="_blank"` 弹出的子标签（按 `openerTabId` 追踪），绝不误删你的原有标签。 |
+| **极省 Token 网页阅读** | `viewportSnapshot()` 视口紧凑扫描（穿透开放 Shadow DOM 与可见 iframe，生成 `@f17_5` 精简引用）+ `readerArticle()` 正文直抽，大幅压缩上下文消耗。 |
+| **毫秒级无横幅键鼠交互** | 默认 DOM `click` / `fill` / `scroll` / `type` 仅需 **4–10 ms**，**完全不挂载 `chrome.debugger`（顶部不弹黄色调试横幅）**，日常读网页、填表、搜索、滚动丝滑无打扰。 |
+| **按需截图与独立窗口模式** | 需要时支持 `screenshot()` 后台截图与 `{ trusted: true }` 原生输入（用完即卸载调试器）；也支持 `{ mode: 'window' }` 独立无焦点 1280×800 工作窗口。 |
+| **防失控人工接管胶囊** | 右下角闭合 Shadow DOM 悬浮胶囊（`👤 你正在接管` / `交还 Agent`）。遇需人工介入的场景时，RPC 只能将控制权锁给用户、**绝不能自行解锁**，只有你本人真实点击才交还控制权。 |
+| **一键安装 5 端 Agent Skill** | 安装脚本自动同步 `chrome-browser` Skill 到 `.agents`、`.codex`、`.claude`、`.pi/agent`、`.gemini/antigravity`。 |
+
+---
+
+## 效果怎么样？与 Ego Lite 真实横向实测对比
+
+同机实测（macOS，3 轮真实端到端交互：中文表单填写提交并验证 `httpbin.org/forms/post` 服务端回显、复杂 SPA 政务门户操作、站内搜索与滚动、后台截图），并结合 Windows 15 站 × 2 轮无人值守批采结果：
+
+| 对比维度 | **Chrome Agent Bridge**（默认 DOM 模式） | **Ego Lite**（`ego-browser` CLI） | 实测差距 |
+|---|---:|---:|---|
+| **视口快照 Token（中位数）** | **366 tokens** | 1,722 tokens | **省 78.7% Token**（体积仅约 1/4.7） |
+| **视口快照 Token（均值）** | **383 tokens** | 1,245 tokens | **省 69.2% Token** |
+| **页面滚动 `scroll`（中位数）** | **4 ms** | 184 ms | **快 46 倍** |
+| **视口快照耗时（中位数）** | **9 ms** | 53.5 ms | **快 5.9 倍** |
+| **元素点击 `click`（中位数）** | **10 ms** | 54.5 ms | **快 5.5 倍** |
+| **表单输入 `fill`（中位数）** | **7 ms** | 23 ms | **快 3.3 倍** |
+| **后台截图成功率与耗时** | **3/3 成功，中位 94 ms** | 1/3 成功，369 ms（另 2 次加载超时） | **快 3.9 倍且更稳** |
+| **已验证核心交互通过率** | **9/9（100%）** | 8/9（另少数派 3 轮加载超时） | 端到端稳定性更高 |
+| **Windows 15 站无人值守批采** | **30/30 跑满无中断** | 首站触发本地网络权限弹窗交还人工中断 | 无人值守更可靠 |
+| **日常生态复用** | **原版 Google Chrome**（零迁移成本） | 需切换第三方套壳浏览器 | 保留全部习惯与插件 |
+| **调试提示横幅** | **日常读写与 DOM 交互 0 弹条**（仅截图/`trusted:true` 临时闪现） | 无 | 日常观感干净 |
+
+> **实战提示**：默认 DOM 模式在中文表单回显、搜索回车和 SPA 政务站上均达成 9/9 通过且零调试横幅。后台折叠未激活标签组内建议保持默认 DOM 交互，避免传 `{ trusted: true }`；确需原生级点击时，优先使用 `{ mode: 'window' }` 独立窗口模式。
+
+---
+
+## 环境要求
+
+- **Google Chrome 120+**（推荐最新稳定版）
+- **Node.js 18+**
 
 ## 安装与联调
 
-需要 Chrome 120+（建议使用最新稳定版）和 Node.js 18+。在此目录执行：
+### 1. 克隆仓库并运行安装器
 
+**Windows（PowerShell）：**
 ```powershell
-# Windows
+git clone https://github.com/Bohanfree/chrome-agent-bridge.git
+cd chrome-agent-bridge
 node install_win.mjs
 ```
 
+**macOS：**
 ```bash
-# macOS
+git clone https://github.com/Bohanfree/chrome-agent-bridge.git
+cd chrome-agent-bridge
 node install_mac.mjs
 ```
 
-Windows 安装器把 Native Host 复制到 `%USERPROFILE%\.chrome-agent-bridge\app`，写入 `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bohan.chrome_agent_bridge`；macOS 安装器把 Native Host 与本地扩展副本复制到 `~/.chrome-agent-bridge/{app,extension}`，写入 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.bohan.chrome_agent_bridge.json`，并同步安装五端 Skill（`.agents`、`.codex`、`.claude`、`.pi/agent`、`.gemini/antigravity`）。安装器不修改 Chrome 的扩展设置或浏览器配置文件。
+- **Windows**：将 Native Host 复制到 `%USERPROFILE%\.chrome-agent-bridge\app`，写入 `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bohan.chrome_agent_bridge`，并安装 5 端 `chrome-browser` Skill。
+- **macOS**：将 Native Host 与本地扩展副本复制到 `~/.chrome-agent-bridge/{app,extension}`，写入 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.bohan.chrome_agent_bridge.json`，并安装 5 端 `chrome-browser` Skill。
 
-在**要复用登录态的 Chrome Profile** 中打开 `chrome://extensions` → 打开「开发者模式」→「加载已解压的扩展程序」→ 选择本项目的 `extension` 目录。扩展 ID `hicneekdbkllhbefhbpokpghigemegfm` 由固定 RSA 公钥决定；不分发私钥，不要替换公钥。本机每次仅服务一个已连上的 Chrome Profile；请不要在多个 Profile 同时启用。如 Chrome 的企业策略阻止解压扩展或 Native Host，请由管理员按正常流程处理，不修改安全策略。
+### 2. 在 Chrome 加载解压扩展
 
-端到端自检（安装器验证、单元测试或直接运行宿主脚本不能替代这一步）：
+1. 打开日常使用的 Chrome Profile，地址栏输入 `chrome://extensions`
+2. 右上角开启 **「开发者模式」** → 点击 **「加载已解压的扩展程序」**
+3. 选择扩展目录：
+   - **Windows**：`<仓库目录>\extension`
+   - **macOS**：`~/.chrome-agent-bridge/extension`（本地副本，不依赖外置/网络盘）
+
+扩展 ID（`hicneekdbkllhbefhbpokpghigemegfm`）由 `extension/manifest.json` 中的固定 RSA 公钥决定（不分发私钥，请勿替换公钥）。同一台机器每次仅在一个 Chrome Profile 中启用该扩展。
+
+### 3. 端到端自检
 
 ```bash
+# 校验已安装的 Native Host、manifest、5 端 Skill 及无 PATH 通信（无需运行 Chrome）
+node tools/verify-installed.mjs
+
+# 针对正在运行的 Chrome 执行端到端自检（后台开页、读 DOM、自动关标签）
 node self-check.mjs
 ```
 
-该命令验证已启用扩展的版本、后台打开 Example Domain、读取实际 DOM、并关闭自检创建的标签。完整接口及 PowerShell 批处理示例见 `skill/SKILL.md`。
+---
 
-## 使用与限制
+## 快速上手示例
 
-- 默认使用折叠 `🤖 Agent` 标签组且不主动激活标签。对动态布局或截图，可在创建时指定 `{ mode: 'window' }`，使用同 Profile 的 1280×800 `focused:false` 窗口。窗口尺寸由 Chrome/系统约束，首次启动没有可用窗口时也不能保证系统焦点行为。
-- Runner 租约默认 120 秒，执行期间独立续约；正常结束和可捕获信号会释放。最后一份租约过期或释放才清理由桥创建的临时标签以及活跃租约期间由 Agent 临时标签 `openerTabId` 弹出的 `target="_blank"` 子标签，空分组/空窗口由 Chrome 自行收起。即使用户把原有标签移入临时组/窗口，自动清理也不关闭该标签；不直接删除窗口或整组。Windows 上强制结束进程时由过期清理兜底。`keepWorkspace()` 或 `autoClose:false` 保留。
-- 只读浏览、DOM 交互默认不挂调试器。`{ trusted:true }` 和截图按需挂载调试器（Chrome 可能出现提示条）；`detach()` 或请求结束释放，显式 `{ detach:false }` 也只暂留 10 秒。安装器仅提示可选 `--silent-debugger-extension-api`，不会添加该参数。真实输入不会尝试跨越隐藏或变换后的 iframe 点击遮挡。
-- `webNavigation` 仅用于枚举定位当前文档的 frame/document ID；`alarms` 用于 Worker 唤醒与过期清理。快照穿透开放的 Shadow DOM，不访问站点私有的封闭 Shadow DOM；浏览器内页和未获站点访问权限的框架没有内容读写。HTTP 页面针对受保护 CAPTCHA 框过滤，遇挑战由用户处理。Chrome 不支持 Zen 嵌套文件夹，创建请求以平铺组降级并回警告。`debugConsole()` 不收集控制台历史。
-- 用户接管锁保存在扩展 Profile 内，重启扩展不能解锁。RPC 只能锁定，不能解锁；手动点击右下角「交还 Agent」。胶囊使用闭合 Shadow DOM，恢复常规移除/隐藏，页面无法用脚本合成可解锁的点击；网页仍控制它自己的顶层布局（例如全屏/遮盖），必要时退出全屏并点工具栏图标在可访问 HTTP(S) 页恢复胶囊。已发出的浏览器命令或已经运行的页面脚本无法回滚。
-- 回环 Host 默认 `127.0.0.1:19333`，冲突自动选择可用端口；`/health` 和 `/rpc` 均要求正确的回环 Host、Bearer 授权，不接受任何 `Origin`，RPC 正文上限 16 MiB。授权文件由 Host 原子写入 `%USERPROFILE%\.chrome-agent-bridge\bridge.json`，Windows 继承当前用户目录 NTFS ACL；请勿共享其中内容。Node 客户端始终直连回环，不使用代理或不可信文件里的 Host。
+通过 `runner.mjs` 将多步浏览器操作合并为一次批处理执行：
 
-## 自动化与卸载
+```bash
+node "$HOME/.agents/skills/chrome-browser/scripts/runner.mjs" <<'EOF'
+await enterWorkspace('Agent', { create: true, switchTo: false })
+await openTab('https://example.com/', { active: false, waitLoad: true })
+console.log(await viewportSnapshot())
+EOF
+```
 
-`npm test` 运行协议、HTTP、扩展 API 替身、客户端与安装检查。Windows 检测到标准安装的 Chrome 时，额外用临时独立无头实例检查真实 DOM；不加载扩展、不访问日常 Profile。只有手动加载后才能确认 Native Messaging 在日常 Chrome 的端到端联调、系统焦点与真实输入体验。
+完整 56 个 helper 接口与 Windows PowerShell 批处理示例见 [skill/SKILL.md](skill/SKILL.md)。
 
-关闭或移除 Chrome 中的扩展后运行 `node uninstall_win.mjs`（Windows）或 `node uninstall_mac.mjs`（macOS），仅移除该注册和未被修改的自有文件，保留其他 Skill、文件和浏览器数据。
+---
+
+## 安全设计与边界
+
+- **严格回环鉴权**：Native Host 监听 `127.0.0.1:19333`（冲突自动换端口），启动时原子写入 256 位随机 Bearer Token 至 `~/.chrome-agent-bridge/bridge.json`（macOS `0600` / Windows 用户目录 NTFS ACL）；校验回环 `Host`、拒绝任何 `Origin` 头、单请求上限 16 MiB。
+- **零侵入策略**：不修改 Chrome 二进制、快捷方式或企业策略；如企业策略阻止加载解压扩展，请按正常管理员流程处理。
+- **验证与登录边界**：自动过滤受保护的 CAPTCHA 框架，严禁自动求解或绕过验证码；遇到真正阻断任务的登录墙或验证页时立即停止并交由用户处理。
+- **可选静音调试横幅**：如果高频使用 `screenshot()` 且不希望看到顶部调试横幅，Chrome 原生支持启动参数 `--silent-debugger-extension-api`（安装器不会自动修改你的快捷方式）。
+
+---
+
+## 测试与无损卸载
+
+```bash
+npm test
+```
+
+先在 `chrome://extensions` 中禁用或移除扩展，再运行对应卸载脚本：
+
+```bash
+# Windows
+node uninstall_win.mjs
+
+# macOS
+node uninstall_mac.mjs
+```
+
+卸载器仅移除 Native Messaging 注册项与未被修改的自有文件，完整保留你的 Chrome 数据与其他个人文件。
+
+## 开源协议
+
+[MIT](LICENSE)
