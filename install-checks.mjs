@@ -7,7 +7,8 @@ import { EXTENSION_ID, HOST_NAME, VERSION } from "./extension/shared.mjs";
 export const registryKey = `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST_NAME}`;
 export const installMarker = ".chrome-agent-install.json";
 export const runtimePlan = ["host/main.mjs", "host/http.mjs", "host/native.mjs", "host/host.cmd", "extension/shared.mjs"];
-export const runtimePlanMac = ["host/main.mjs", "host/http.mjs", "host/native.mjs", "host/host.sh", "extension/shared.mjs"];
+export const runtimePlanPosix = ["host/main.mjs", "host/http.mjs", "host/native.mjs", "host/host.sh", "extension/shared.mjs"];
+export const runtimePlanMac = runtimePlanPosix;
 export const extensionPlan = ["background.js", "content-core.js", "content.js", "controller.mjs", "manifest.json", "page.mjs", "shared.mjs", "workspaces.mjs"];
 export const skillPlan = ["SKILL.md", "scripts/runner.mjs", "scripts/lib/helpers.mjs"];
 const hash = (data) => createHash("sha256").update(data).digest("hex");
@@ -32,7 +33,7 @@ export function wrapNode(template, nodeExe) {
 }
 
 export function wrapPosixNode(template, nodeExe) {
-  if (!isAbsolute(nodeExe) || /['\r\n\0]/.test(nodeExe) || !/(^|\/)node(\d+)?$/i.test(nodeExe)) {
+  if (!isAbsolute(nodeExe) || /['\r\n\0]/.test(nodeExe) || !/(^|\/)node(js|\d+)?$/i.test(nodeExe)) {
     throw new Error("A safe absolute node binary path is required");
   }
   return Buffer.from(template.replace("@@NODE_EXE@@", () => nodeExe).replace(/\r\n/g, "\n"), "utf8");
@@ -42,11 +43,39 @@ export function macNativeManifestDir(home) {
   return join(home, "Library", "Application Support", "Google", "Chrome", "NativeMessagingHosts");
 }
 
+export function linuxNativeManifestDir(home, env = process.env, browser = "google-chrome") {
+  if (!["google-chrome", "chromium"].includes(browser)) {
+    throw new Error(`Unsupported Linux browser target: ${browser}`);
+  }
+  const configHome = env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME)
+    ? env.XDG_CONFIG_HOME
+    : join(home, ".config");
+  return join(configHome, browser, "NativeMessagingHosts");
+}
+
 export function findChromeMac(home) {
   return [
     "/Applications/Google Chrome.app",
     join(home, "Applications", "Google Chrome.app")
   ].find(existsSync) ?? null;
+}
+
+export function findChromeLinux(env = process.env) {
+  const candidates = [
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/opt/google/chrome/chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
+  ];
+  const pathDirs = (env.PATH || "").split(":").filter(Boolean);
+  for (const dir of pathDirs) {
+    for (const bin of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]) {
+      candidates.push(join(dir, bin));
+    }
+  }
+  return candidates.find(existsSync) ?? null;
 }
 
 export function skillTargets(home) {

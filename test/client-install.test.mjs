@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXTENSION_ID, HOST_NAME } from "../extension/shared.mjs";
 import { startHttp } from "../host/http.mjs";
-import { checkInstall, chromeManifest, extensionId, installFiles, macNativeManifestDir, safePath, skillTargets, uninstallFiles, verifyRegistration, wrapNode, wrapPosixNode } from "../install-checks.mjs";
+import { checkInstall, chromeManifest, extensionId, installFiles, linuxNativeManifestDir, macNativeManifestDir, safePath, skillTargets, uninstallFiles, verifyRegistration, wrapNode, wrapPosixNode } from "../install-checks.mjs";
 import { isolatedTemp } from "../tools/probe-native.mjs";
 
 const runner = fileURLToPath(new URL("../skill/scripts/runner.mjs", import.meta.url));
@@ -135,6 +135,12 @@ test("fixed RSA Extension ID, exact origin, and UTF-8 wrapper / Windows skill pa
   assert.throws(() => wrapPosixNode("@@NODE_EXE@@", "node"), /absolute/);
   assert.throws(() => wrapPosixNode("@@NODE_EXE@@", "/tmp/bad'quote/node"), /safe/);
   assert.equal(macNativeManifestDir("/Users/demo"), join("/Users/demo", "Library", "Application Support", "Google", "Chrome", "NativeMessagingHosts"));
+  assert.equal(linuxNativeManifestDir("/home/demo", {}), join("/home/demo", ".config", "google-chrome", "NativeMessagingHosts"));
+  assert.equal(linuxNativeManifestDir("/home/demo", { XDG_CONFIG_HOME: "/home/demo/.xdg" }), join("/home/demo/.xdg", "google-chrome", "NativeMessagingHosts"));
+  assert.equal(linuxNativeManifestDir("/home/demo", {}, "chromium"), join("/home/demo", ".config", "chromium", "NativeMessagingHosts"));
+  assert.throws(() => linuxNativeManifestDir("/home/demo", {}, "firefox"), /Unsupported Linux browser/);
+  const nodejsWrapper = wrapPosixNode(readFileSync(new URL("../host/host.sh", import.meta.url), "utf8"), "/usr/bin/nodejs").toString("utf8");
+  assert.match(nodejsWrapper, /exec '\/usr\/bin\/nodejs'/);
 });
 
 test("installer refuses traversal, redirected directories, and unowned changes; uninstall preserves edits", (t) => {

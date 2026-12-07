@@ -4,7 +4,7 @@
 
 **让 AI 在后台独立窗口替你掌舵原版 Google Chrome——极速、省 Token、零打扰，不需要 `--remote-debugging-port`、不修改浏览器二进制、不用迁移到第三方套壳浏览器。**
 
-ChromeHelm（v1.0.0）通过 **MV3 解压扩展 + 本地 Node.js Native Messaging Host + 开箱即用 `chrome-browser` Skill**，支持 **Windows** 与 **macOS**，直接复用你日常 Chrome Profile 的全部登录态与扩展生态。
+ChromeHelm（v1.0.0）通过 **MV3 解压扩展 + 本地 Node.js Native Messaging Host + 开箱即用 `chrome-browser` Skill**，支持 **Windows**、**macOS** 与 **Linux**，直接复用你日常 Chrome Profile 的全部登录态与扩展生态。
 
 ![ChromeHelm vs Ego Lite 实测对比](assets/benchmark-zh.svg)
 
@@ -44,6 +44,18 @@ ChromeHelm（v1.0.0）通过 **MV3 解压扩展 + 本地 Node.js Native Messagin
 
 > **实战提示**：默认 DOM 模式在中文表单回显、搜索回车和 SPA 政务站上均达成 9/9 通过且零调试横幅。后台折叠未激活标签组内建议保持默认 DOM 交互，避免传 `{ trusted: true }`；确需原生级点击时，优先使用 `{ mode: 'window' }` 独立窗口模式。
 
+### 在你自己的电脑上一键复现（离线端到端任务基准）
+
+无需外网，一条命令即可用你本机 Chrome 实测「完整做完一次表单任务」的总 Token、分步耗时、焦点零变化与零残留标签：
+
+```bash
+npm run bench
+# 可选：测试折叠标签组模式、自定义轮数或输出 JSON
+node tools/bench-local.mjs --mode=group --rounds=3 --json
+```
+
+脚本会在本机 `127.0.0.1` 临时起一个带导航栏、侧边栏和页脚的仿真表单页，按真实 Agent 流程完成「后台开页 → 视口快照找控件 → 填写 UTF-8 表单 → 滚动 → 勾选提交 → 二次快照校验服务端回显 → 自动清页」，直接输出整套任务的总 Token 与无打扰核验结果。
+
 ---
 
 ## 环境要求
@@ -69,8 +81,17 @@ cd chrome-helm
 node install_mac.mjs
 ```
 
+**Linux（Google Chrome / Chromium）：**
+```bash
+git clone https://github.com/Bohanfree/chrome-helm.git
+cd chrome-helm
+node install_linux.mjs          # Google Chrome（~/.config/google-chrome/NativeMessagingHosts）
+# node install_linux.mjs --chromium  # 可选：Chromium（~/.config/chromium/NativeMessagingHosts）
+```
+
 - **Windows**：将 Native Host 复制到 `%USERPROFILE%\.chrome-agent-bridge\app`，写入 `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bohan.chrome_agent_bridge`，并安装 5 端 `chrome-browser` Skill。
 - **macOS**：将 Native Host 与本地扩展副本复制到 `~/.chrome-agent-bridge/{app,extension}`，写入 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.bohan.chrome_agent_bridge.json`，并安装 5 端 `chrome-browser` Skill。
+- **Linux**：将 Native Host 与本地扩展副本复制到 `~/.chrome-agent-bridge/{app,extension}`，写入 `${XDG_CONFIG_HOME:-~/.config}/google-chrome/NativeMessagingHosts/com.bohan.chrome_agent_bridge.json`（加 `--chromium` 时写入 `chromium` 目录），并安装 5 端 `chrome-browser` Skill。
 
 ### 2. 在 Chrome 加载解压扩展
 
@@ -78,7 +99,7 @@ node install_mac.mjs
 2. 右上角开启 **「开发者模式」** → 点击 **「加载已解压的扩展程序」**
 3. 选择扩展目录：
    - **Windows**：`<仓库目录>\extension`
-   - **macOS**：`~/.chrome-agent-bridge/extension`（本地副本，不依赖外置/网络盘）
+   - **macOS / Linux**：`~/.chrome-agent-bridge/extension`（本地副本，不依赖外置/网络盘）
 
 扩展 ID（`hicneekdbkllhbefhbpokpghigemegfm`）由 `extension/manifest.json` 中的固定 RSA 公钥决定（不分发私钥，请勿替换公钥）。同一台机器每次仅在一个 Chrome Profile 中启用该扩展。
 
@@ -87,9 +108,13 @@ node install_mac.mjs
 ```bash
 # 校验已安装的 Native Host、manifest、5 端 Skill 及无 PATH 通信（无需运行 Chrome）
 node tools/verify-installed.mjs
+# （Linux Chromium 用户：node tools/verify-installed.mjs --chromium）
 
 # 针对正在运行的 Chrome 执行端到端自检（后台开页、读 DOM、自动关标签）
 node self-check.mjs
+
+# 可选：在本机 Chrome 上运行离线端到端任务 Token 与耗时基准
+npm run bench
 ```
 
 ---
@@ -133,6 +158,10 @@ node uninstall_win.mjs
 
 # macOS
 node uninstall_mac.mjs
+
+# Linux
+node uninstall_linux.mjs
+# （Chromium 用户：node uninstall_linux.mjs --chromium）
 ```
 
 卸载器仅移除 Native Messaging 注册项与未被修改的自有文件，完整保留你的 Chrome 数据与其他个人文件。

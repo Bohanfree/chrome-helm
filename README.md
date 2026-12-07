@@ -4,7 +4,7 @@
 
 **Let AI take the helm of your everyday Google Chrome — fast, ultra-low-token, and silently isolated in an unfocused background window, without `--remote-debugging-port`, without binary patches, and without switching to a third-party wrapper browser.**
 
-ChromeHelm (v1.0.0) connects AI agents directly to your logged-in Chrome profile on **Windows** and **macOS** through a Manifest V3 extension, a local Node.js Native Messaging Host, and a ready-to-use `chrome-browser` Skill.
+ChromeHelm (v1.0.0) connects AI agents directly to your logged-in Chrome profile on **Windows**, **macOS**, and **Linux** through a Manifest V3 extension, a local Node.js Native Messaging Host, and a ready-to-use `chrome-browser` Skill.
 
 ![ChromeHelm vs Ego Lite Benchmark](assets/benchmark-en.svg)
 
@@ -44,6 +44,18 @@ Measured on the same machine (macOS, 3 rounds across real interactive tasks: UTF
 
 > **Practical note**: Default DOM interaction passed 9/9 verified form, search, and SPA tests with zero debugging banner. For background collapsed tabs, avoid `{ trusted: true }` (Chrome CDP input on unfocused collapsed tabs can stall); use `{ mode: 'window' }` when native trusted clicks are strictly required.
 
+### Reproduce on Your Own Machine (Offline End-to-End Task Benchmark)
+
+Verify total task tokens, per-step latency, zero focus theft, and zero leftover tabs directly against your own Chrome — no external network required:
+
+```bash
+npm run bench
+# Optional: test collapsed tab-group mode, custom rounds, or machine-readable JSON
+node tools/bench-local.mjs --mode=group --rounds=3 --json
+```
+
+It spins up a temporary loopback (`127.0.0.1`) form server with standard page chrome (header, sidebar, footer), discovers controls dynamically via `viewportSnapshot()`, fills UTF-8 fields, scrolls, submits, verifies the server-side POST echo with a second snapshot, and reports total task tokens + cleanup checks.
+
 ---
 
 ## Requirements
@@ -69,8 +81,17 @@ cd chrome-helm
 node install_mac.mjs
 ```
 
+**Linux (Google Chrome / Chromium):**
+```bash
+git clone https://github.com/Bohanfree/chrome-helm.git
+cd chrome-helm
+node install_linux.mjs          # Google Chrome (~/.config/google-chrome/NativeMessagingHosts)
+# node install_linux.mjs --chromium  # Optional: Chromium (~/.config/chromium/NativeMessagingHosts)
+```
+
 - **Windows**: Installs the Native Host to `%USERPROFILE%\.chrome-agent-bridge\app`, writes `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bohan.chrome_agent_bridge`, and installs the `chrome-browser` Skill to 5 agent directories.
 - **macOS**: Installs the Native Host and a local extension copy to `~/.chrome-agent-bridge/{app,extension}`, writes `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.bohan.chrome_agent_bridge.json`, and installs the `chrome-browser` Skill to 5 agent directories.
+- **Linux**: Installs the Native Host and a local extension copy to `~/.chrome-agent-bridge/{app,extension}`, writes `${XDG_CONFIG_HOME:-~/.config}/google-chrome/NativeMessagingHosts/com.bohan.chrome_agent_bridge.json` (or `chromium` with `--chromium`), and installs the `chrome-browser` Skill to 5 agent directories.
 
 ### 2. Load the Unpacked Extension in Chrome
 
@@ -78,7 +99,7 @@ node install_mac.mjs
 2. Enable **Developer mode** → click **Load unpacked**
 3. Select:
    - **Windows**: `<repo>\extension`
-   - **macOS**: `~/.chrome-agent-bridge/extension`
+   - **macOS / Linux**: `~/.chrome-agent-bridge/extension`
 
 The Extension ID (`hicneekdbkllhbefhbpokpghigemegfm`) is pinned by the RSA public key in `extension/manifest.json` (no private key is distributed). Enable the extension in only one active Chrome profile per host at a time.
 
@@ -87,9 +108,13 @@ The Extension ID (`hicneekdbkllhbefhbpokpghigemegfm`) is pinned by the RSA publi
 ```bash
 # Verify manifest, Skill files, and PATH-free Native Host framing
 node tools/verify-installed.mjs
+# (On Linux with Chromium: node tools/verify-installed.mjs --chromium)
 
 # End-to-end check against your running Chrome profile
 node self-check.mjs
+
+# Optional: run offline end-to-end token & latency benchmark on your own Chrome
+npm run bench
 ```
 
 ---
@@ -133,6 +158,10 @@ node uninstall_win.mjs
 
 # macOS
 node uninstall_mac.mjs
+
+# Linux
+node uninstall_linux.mjs
+# (Chromium: node uninstall_linux.mjs --chromium)
 ```
 
 Uninstallation removes only the Native Messaging registration and unmodified bridge-owned files while preserving your Chrome profile and any custom edits.

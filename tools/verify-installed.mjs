@@ -3,7 +3,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { EXTENSION_ID, HOST_NAME, VERSION } from "../extension/shared.mjs";
-import { chromeManifest, extensionPlan, macNativeManifestDir, regDefault, runtimePlan, runtimePlanMac, skillPlan, skillTargets, verifyRegistration, wrapNode, wrapPosixNode } from "../install-checks.mjs";
+import { chromeManifest, extensionPlan, linuxNativeManifestDir, macNativeManifestDir, regDefault, runtimePlan, runtimePlanPosix, skillPlan, skillTargets, verifyRegistration, wrapNode, wrapPosixNode } from "../install-checks.mjs";
 import { probeNative } from "./probe-native.mjs";
 
 try {
@@ -11,11 +11,14 @@ try {
   const root = join(home, ".chrome-agent-bridge");
   const app = join(root, "app");
   const isMac = process.platform === "darwin";
+  const isLinux = process.platform === "linux";
+  const isPosix = isMac || isLinux;
+  const linuxBrowser = process.argv.includes("--chromium") ? "chromium" : "google-chrome";
   const manifestName = `${HOST_NAME}.json`;
   let registered, wrapper, expectedWrapperBytes;
 
-  if (isMac) {
-    registered = join(macNativeManifestDir(home), manifestName);
+  if (isPosix) {
+    registered = join(isMac ? macNativeManifestDir(home) : linuxNativeManifestDir(home, process.env, linuxBrowser), manifestName);
     wrapper = join(app, "host", "host.sh");
     const template = readFileSync(new URL("../host/host.sh", import.meta.url), "utf8");
     expectedWrapperBytes = wrapPosixNode(template, realpathSync(process.execPath));
@@ -38,7 +41,7 @@ try {
   const expected = chromeManifest(JSON.parse(readFileSync(new URL("../extension/manifest.json", import.meta.url), "utf8")), wrapper);
   assert.deepEqual(host, expected);
   assert.ok(expectedWrapperBytes.equals(readFileSync(wrapper)), "Installed wrapper differs from the expected launcher");
-  for (const entry of (isMac ? runtimePlanMac : runtimePlan).filter((f) => !f.endsWith(".sh") && !f.endsWith(".cmd"))) {
+  for (const entry of (isPosix ? runtimePlanPosix : runtimePlan).filter((f) => !f.endsWith(".sh") && !f.endsWith(".cmd"))) {
     const source = readFileSync(new URL(`../${entry}`, import.meta.url));
     assert.ok(source.equals(readFileSync(join(app, entry))), `Runtime readback mismatch: ${entry}`);
   }
@@ -49,7 +52,7 @@ try {
   }
   const probe = await probeNative(wrapper);
   assert.equal(probe.bridgeVersion, VERSION);
-  const label = isMac ? "macOS NativeMessagingHosts" : "HKCU";
-  const launcherName = isMac ? "host.sh" : "host.cmd";
+  const label = isMac ? "macOS NativeMessagingHosts" : isLinux ? `Linux (${linuxBrowser}) NativeMessagingHosts` : "HKCU";
+  const launcherName = isPosix ? "host.sh" : "host.cmd";
   console.log(`PASS: ${label}, fixed extension ${EXTENSION_ID}, manifest, ${targets.length} Skill locations, ${launcherName} without PATH, framed ping/RPC and authenticated /health on ${probe.port}; host exit ${probe.nativeExit}`);
 } catch (error) { console.error(`[verify] ${error.message}`); process.exitCode = 1; }
