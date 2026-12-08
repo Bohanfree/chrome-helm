@@ -2,47 +2,46 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**让 AI 在后台独立窗口替你掌舵原版 Google Chrome——极速、省 Token、零打扰，不需要 `--remote-debugging-port`、不修改浏览器二进制、不用迁移到第三方套壳浏览器。**
+**让 AI 直接掌舵你日常使用的原版 Google Chrome——极速、省 90%+ Token、后台静默零打扰，无需 `--remote-debugging-port`、不修改浏览器二进制、不用迁移到第三方套壳浏览器。**
 
-ChromeHelm（v1.1.2）通过 **MV3 解压扩展 + 本地 Node.js Native Messaging Host + 开箱即用 `chrome-browser` Skill**，支持 **Windows**、**macOS** 与 **Linux**，直接复用你日常 Chrome Profile 的全部登录态与扩展生态。
+ChromeHelm（`v1.1.2`）采用 **MV3 扩展 + 本地 Node.js Native Messaging 桥 + 跨端 `chrome-browser` Skill** 架构，原生支持 **Windows**、**macOS** 与 **Linux**。直接复用你日常 Chrome 的全部登录态、Cookie、插件、代理与多端同步；日常读页、点击、填表、滚屏走轻量 DOM 通道（**0 黄色调试横幅**），仅在需要截图或 `{ trusted: true }` 原生输入时瞬时借道 `chrome.debugger` 用完即卸。
 
-![ChromeHelm vs Ego Lite 实测对比](assets/benchmark-zh.svg)
+![ChromeHelm v1.1.2 vs Ego Lite vs Phi 13 站同机全流程实测](assets/benchmark-13sites-zh.png)
 
 ---
 
-## 它能做什么？
+## 核心特性
 
 | 核心能力 | 实际使用体验 |
 |---|---|
-| **直接复用日常 Chrome** | 继承你日常 Chrome 里的全部登录态、Cookie、扩展与代理配置；不复制 Cookie、不改 Chrome 二进制和快捷方式、**Chrome 自动升级不掉桥**。 |
-| **独立无焦点后台窗口不打扰主屏** | 默认采用独立无焦点 1280×800 后台窗口（`mode: 'window'`）干活，你正在看的主窗口标签栏彻底保持干净、绝不冒出多余标签组；任务结束自动清理创建的临时标签与网页 `target="_blank"` 弹出的子标签（按 `openerTabId` 追踪）并自动收起关闭临时窗口，绝不误删你的原有标签。（仍可选 `{ mode: 'group' }` 折叠标签组模式。） |
-| **极省 Token 网页阅读** | `viewportSnapshot()` 扫描页面开放和闭合的 Shadow DOM，以及支持的可见 iframe（含 HTTP(S) 页面下的 `about:blank` 和 `about:srcdoc`），生成 `@f17_5` 等精简引用；`readerArticle()` 可直抽正文。 |
-| **毫秒级无横幅键鼠交互** | 默认 DOM `click` / `fill` / `scroll` / `type` 仅需 **4–10 ms**，**完全不挂载 `chrome.debugger`（顶部不弹黄色调试横幅）**，日常读网页、填表、搜索、滚动丝滑无打扰。 |
-| **按需截图与原生输入** | 需要时支持 `screenshot()` 后台截图与 `{ trusted: true }` 原生输入，调用结束立即卸载调试器。 |
-| **防失控人工接管胶囊** | 右下角闭合 Shadow DOM 悬浮胶囊（`👤 你正在接管` / `交还 Agent`）。遇需人工介入的场景时，RPC 只能将控制权锁给用户、**绝不能自行解锁**，只有你本人真实点击才交还控制权。 |
-| **一键安装 5 端 Agent Skill** | 安装脚本自动同步 `chrome-browser` Skill 到 `.agents`、`.codex`、`.claude`、`.pi/agent`、`.gemini/antigravity`。 |
+| **零迁移复用原版 Chrome** | 直接继承日常 Chrome 的全部登录态、Cookie、扩展生态与原生账号同步；不复制 Cookie、不改二进制和快捷方式，**Chrome 自动升级不掉桥**。 |
+| **独立无焦点后台窗口，零打扰主屏** | 默认在同 Profile 下创建独立无焦点 `1280×800` 后台窗口（`mode: 'window'`），主窗口标签栏彻底保持干净；自动追踪 `target="_blank"` 弹出的子标签并在任务结束时一并清理关闭，绝不误删原有标签。（亦支持 `{ mode: 'group' }` 折叠标签组模式。） |
+| **极省 Token 的深度 DOM 穿透** | `viewportSnapshot()` 仅扫当前视口并生成紧凑 `@f17_5` 引用，支持穿透**开放与闭合页面 Shadow DOM** 及可见跨域 / `about:blank` / `about:srcdoc` 子框；`readerArticle()` 可直抽文章正文。 |
+| **毫秒级零横幅交互 + 智能防超时加载** | 默认 DOM `click` / `fill` / `scroll` 仅需 **3–7 ms** 且**不挂载 `chrome.debugger`（零黄色调试条）**；内置 `waitUntil: 'auto'` 智能页面就绪判定，重资源电商与政务站不再被慢图/统计脚本拖到超时。 |
+| **按需截图与原生输入** | 显式传 `{ trusted: true }`（自动将视口外祖先 `iframe` 滚入视口）或调 `screenshot()` 时才临时挂载调试器，调用完成立即卸载。 |
+| **单向锁死的人工接管胶囊** | 页面右下角闭合 Shadow DOM 悬浮胶囊（`👤 你正在接管` / `交还 Agent`）。遇登录或验证墙时，RPC 只能将控制权锁给用户、**绝不能自行解锁**，仅本人真实点击方可交还。 |
+| **一键部署 5 端 Agent Skill** | 安装脚本自动同步 `chrome-browser` Skill（`runner.mjs` 批处理合步 + 56 个 helper）至 `.agents`、`.codex`、`.claude`、`.pi/agent`、`.gemini/antigravity`。 |
 
 ---
 
-## 效果怎么样？与 Ego Lite 真实横向实测对比
+## 真实横向实测：ChromeHelm v1.1.2 vs Ego Lite vs Phi（13 站同机全流程）
 
-同机实测（macOS，3 轮真实端到端交互：中文表单填写提交并验证 `httpbin.org/forms/post` 服务端回显、复杂 SPA 政务门户操作、站内搜索与滚动、后台截图），并结合 Windows 15 站 × 2 轮无人值守批采结果：
+同机同网实测（Apple Silicon Mac mini，2026-12-08，无系统代理，共 39 站次，覆盖**阿里云、MDN、阮一峰周刊、B 站、少数派、番茄小说、Python3 文档、GitHub、淘宝、京东、SearXNG、`httpbin` 中文表单 5 项服务端回显、住建部政务门户**）。以下核心指标在**三家共同跑通的 10 站**上严格对齐统计（Token 统一按 `ceil(chars / 4)` 估算）：
 
-| 对比维度 | **ChromeHelm**（默认 DOM 模式） | **Ego Lite**（`ego-browser` CLI） | 实测差距 |
-|---|---:|---:|---|
-| **视口快照 Token（中位数）** | **366 tokens** | 1,722 tokens | **省 78.7% Token**（体积仅约 1/4.7） |
-| **视口快照 Token（均值）** | **383 tokens** | 1,245 tokens | **省 69.2% Token** |
-| **页面滚动 `scroll`（中位数）** | **4 ms** | 184 ms | **快 46 倍** |
-| **视口快照耗时（中位数）** | **9 ms** | 53.5 ms | **快 5.9 倍** |
-| **元素点击 `click`（中位数）** | **10 ms** | 54.5 ms | **快 5.5 倍** |
-| **表单输入 `fill`（中位数）** | **7 ms** | 23 ms | **快 3.3 倍** |
-| **后台截图成功率与耗时** | **3/3 成功，中位 94 ms** | 1/3 成功，369 ms（另 2 次加载超时） | **快 3.9 倍且更稳** |
-| **已验证核心交互通过率** | **9/9（100%）** | 8/9（另少数派 3 轮加载超时） | 端到端稳定性更高 |
-| **Windows 15 站无人值守批采** | **30/30 跑满无中断** | 首站触发本地网络权限弹窗交还人工中断 | 无人值守更可靠 |
-| **日常生态复用** | **原版 Google Chrome**（零迁移成本） | 需切换第三方套壳浏览器 | 保留全部习惯与插件 |
-| **调试提示横幅** | **日常读写与 DOM 交互 0 弹条**（仅截图/`trusted:true` 临时闪现） | 无 | 日常观感干净 |
+| 对比维度 | **ChromeHelm `v1.1.2`**（默认 DOM） | **Ego Lite `0.6.4.31`** | **Phi `2.20.1`**（官方 `observe()`） | 实测结论 |
+|---|---:|---:|---:|---|
+| **13 站完整通过率** | **12 / 13（92.3%）** | **12 / 13（92.3%）** | 11 / 13（84.6%） | 与 Ego 并列第一，**0 打开超时** |
+| **共同 10 站 · 全流程总 Token** | **4,424 tokens** | 48,956 tokens | 218,265 tokens | **省 Ego 91.0% · 省 Phi 98.0%** |
+| **共同 10 站 · 首屏快照 Token（中位）** | **224.5 tokens** | 2,405 tokens | 7,511 tokens | 体积仅约 Ego 的 **1/10.7** |
+| **单站全流程总耗时（中位）** | **1.83 s** | 2.66 s | 4.02 s | 端到端全套流程最快 |
+| **点击 `click` 耗时（中位）** | **6.5 ms** | 96.6 ms | 1,031.1 ms | **快 Ego 14.9× · 快 Phi 159×** |
+| **填表 `fill` 耗时（中位）** | **3.7 ms** | 8.3 ms | 2,187.8 ms | **快 Ego 2.2× · 快 Phi 591×** |
+| **滚屏 `scroll` 耗时（中位）** | **3.2 ms** | 358.4 ms | 2,259.4 ms | **快 Ego 112× · 快 Phi 706×** |
+| **单次动作回执 Token（均值）** | 8.8 tokens | **1.6 tokens** | 2.3 tokens | 动作回执均为零头，96%+ 消耗在快照 |
+| **账号同步与生态复用** | **原版 Chrome 原生同步** | 无官方多端同步 | 需换套壳浏览器 | **零迁移成本** |
+| **日常调试横幅** | **默认 DOM 模式 0 横幅** | 无 | 无 | 仅截图 / `trusted: true` 时瞬时闪现 |
 
-> **实战提示**：默认 DOM 模式在中文表单回显、搜索回车和 SPA 政务站上均达成 9/9 通过且零调试横幅。后台折叠未激活标签组内建议保持默认 DOM 交互，避免传 `{ trusted: true }`；确需原生级点击时，优先使用 `{ mode: 'window' }` 独立窗口模式。
+> **客观取舍说明**：定制内核（如 Ego Lite）在极端偏门受保护组件与无横幅底层原生事件上具备内核级下限；ChromeHelm 则以原版 Chrome 扩展形态覆盖了日常 95%+ 的跨域 `iframe`、开放与闭合 Shadow DOM 及表单交互，换来**零浏览器迁移、原生同步、毫秒级响应以及 91%–98% 的上下文 Token 节省**。确需硬件级原生点击时，可在独立窗口模式（`mode: 'window'`）下按需传 `{ trusted: true }`。
 
 ### 在你自己的电脑上一键复现（离线端到端任务基准）
 

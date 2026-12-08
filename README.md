@@ -2,47 +2,46 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**Let AI take the helm of your everyday Google Chrome — fast, ultra-low-token, and silently isolated in an unfocused background window, without `--remote-debugging-port`, without binary patches, and without switching to a third-party wrapper browser.**
+**Let AI take the helm of your everyday Google Chrome — fast, 90%+ leaner on tokens, and silently isolated in an unfocused background window, without `--remote-debugging-port`, without binary patches, and without switching to a third-party browser fork.**
 
-ChromeHelm (v1.1.2) connects AI agents directly to your logged-in Chrome profile on **Windows**, **macOS**, and **Linux** through a Manifest V3 extension, a local Node.js Native Messaging Host, and a ready-to-use `chrome-browser` Skill.
+ChromeHelm (`v1.1.2`) connects AI agents directly to your logged-in Chrome profile on **Windows**, **macOS**, and **Linux** via a **Manifest V3 extension + local Node.js Native Messaging Host + cross-agent `chrome-browser` Skill**. Daily reading, clicking, filling, and scrolling run through a lightweight DOM path (**zero top debugging banner**), attaching `chrome.debugger` only on demand for screenshots or `{ trusted: true }` native input and detaching immediately afterward.
 
-![ChromeHelm vs Ego Lite Benchmark](assets/benchmark-en.svg)
+![ChromeHelm v1.1.2 vs Ego Lite vs Phi 13-Site Benchmark](assets/benchmark-13sites-en.png)
 
 ---
 
-## What It Can Do
+## Key Capabilities
 
 | Capability | What You Get in Practice |
 |---|---|
-| **Reuse Your Daily Chrome Profile** | Directly inherits your existing logins, cookies, extensions, and proxy setup. Survives Chrome auto-updates with zero binary modification and zero `--remote-debugging-port`. |
-| **Silent Isolated Background Window** | By default (`mode: 'window'`), opens a separate, unfocused 1280×800 background window in the same profile so your main Chrome tab bar stays 100% uncluttered. Auto-cleans both created tabs and `target="_blank"` popup child tabs (`openerTabId`) and closes the temporary window on exit — never touches your own tabs. (Optional `{ mode: 'group' }` in-window collapsed `🤖 Agent` group is also available.) |
-| **Ultra-Low-Token Reading** | `viewportSnapshot()` scans open and closed page Shadow DOM and supported visible iframes (including `about:blank` and `about:srcdoc` beneath HTTP(S)), returning compact interactive refs like `@f17_5`; `readerArticle()` extracts article prose. |
-| **Millisecond Debugger-Free Interaction** | Default DOM `click`, `fill`, `scroll`, and `type` run in **4–10 ms** without attaching `chrome.debugger` — **no top yellow debugging banner** during everyday reading, form filling, searching, and scrolling. |
-| **On-Demand Screenshot & Native Input** | Supports `screenshot()` and `{ trusted: true }` input on demand, detaching the debugger right after the call. |
-| **Tamper-Resistant Human Takeover** | Closed Shadow DOM bottom-right pill (`👤 你正在接管` / `交还 Agent`). When a login or verification requires human action, RPC can lock control to you — and **only your real click** can unlock and return control to the Agent. |
-| **Drop-in Multi-Agent Skill** | One install command syncs the `chrome-browser` Skill (`runner.mjs` + 56 helpers) to `.agents`, `.codex`, `.claude`, `.pi/agent`, and `.gemini/antigravity`. |
+| **Zero-Migration Stock Chrome** | Directly inherits your existing logins, cookies, extensions, proxy config, and native Chrome Sync. Zero cookie copying, zero binary patching, and **survives Chrome auto-updates**. |
+| **Silent Isolated Background Window** | Opens an unfocused `1280×800` background window in the same profile by default (`mode: 'window'`), keeping your main tab bar 100% uncluttered. Automatically tracks `target="_blank"` child tabs (`openerTabId`) and closes temporary tabs/windows on exit without ever touching your own tabs. (Optional `{ mode: 'group' }` collapsed tab-group mode also supported.) |
+| **Ultra-Low-Token Deep DOM Reading** | `viewportSnapshot()` scans the visible viewport—piercing **open & closed page Shadow DOM** as well as cross-origin, `about:blank`, and `about:srcdoc` child frames beneath HTTP(S)—emitting compact `@f17_5` refs; `readerArticle()` extracts clean article text. |
+| **Millisecond Banner-Free Actions + Smart Load Settle** | Default DOM `click`, `fill`, and `scroll` run in **3–7 ms** without attaching `chrome.debugger` (**no yellow debugging banner**). Default `waitUntil: 'auto'` settles shortly after `interactive` so heavy e-commerce and portal pages don't stall on slow trackers/ads. |
+| **On-Demand Screenshot & Native Input** | Supports `screenshot()` and `{ trusted: true }` hardware-level input (auto-scrolling off-screen ancestor iframes into view), detaching the debugger immediately after the call. |
+| **Tamper-Resistant Human Takeover** | Closed Shadow DOM bottom-right capsule (`👤 你正在接管` / `交还 Agent`). On login or verification walls, RPC can lock control to the user — **never unlock itself**; only your real click returns control to the Agent. |
+| **One-Command Multi-Agent Skill** | Installer syncs the `chrome-browser` Skill (`runner.mjs` batched execution + 56 helpers) to `.agents`, `.codex`, `.claude`, `.pi/agent`, and `.gemini/antigravity`. |
 
 ---
 
-## Real-World Benchmark: ChromeHelm vs Ego Lite
+## Real-World Benchmark: ChromeHelm v1.1.2 vs Ego Lite vs Phi (13 Sites, Same Machine)
 
-Measured on the same machine (macOS, 3 rounds across real interactive tasks: UTF-8 form submission with server-side POST echo verification on `httpbin.org/forms/post`, a complex SPA portal, search + scroll, and background screenshots), plus a 15-site × 2-round unattended batch test on Windows.
+Tested sequentially on the same Apple Silicon Mac mini (2026-12-08, no system proxy, 39 runs across **Aliyun, MDN, Ruanyifeng Blog, Bilibili, Sspai, Fanqie Novel, Python 3 Docs, GitHub, Taobao, JD.com, SearXNG, `httpbin` UTF-8 form with 5/5 server echo checks, and MOHURD gov portal**). Core metrics below are strictly aligned on the **10 common passing sites** (`ceil(chars / 4)` token estimate):
 
-| Dimension | **ChromeHelm** (default DOM mode) | **Ego Lite** (`ego-browser` CLI) | Advantage |
-|---|---:|---:|---|
-| **Snapshot Token Cost (median)** | **366 tokens** | 1,722 tokens | **-78.7% tokens** (4.7× leaner) |
-| **Snapshot Token Cost (mean)** | **383 tokens** | 1,245 tokens | **-69.2% tokens** |
-| **Page Scroll Latency (median)** | **4 ms** | 184 ms | **46× faster** |
-| **Viewport Snapshot Latency (median)** | **9 ms** | 53.5 ms | **5.9× faster** |
-| **Element Click Latency (median)** | **10 ms** | 54.5 ms | **5.5× faster** |
-| **Form Input Latency (median)** | **7 ms** | 23 ms | **3.3× faster** |
-| **Background Screenshot** | **3/3 pass, 94 ms median** | 1/3 pass, 369 ms (2 load timeouts) | **3.9× faster & far steadier** |
-| **Verified Core Interactive Tasks** | **9/9 (100%)** | 8/9 (plus 3/3 load timeouts on SSPai) | Higher end-to-end reliability |
-| **Windows Unattended Batch (15 sites × 2)** | **30/30 completed** | Halted on site #1 (local-network permission prompt) | Unattended-safe on Windows |
-| **Browser Ecosystem** | **Native Google Chrome** (keep all logins & extensions) | Separate third-party wrapper browser | Zero migration cost |
-| **Debugging Banner** | **None** in default DOM & read-only mode (only on screenshot / `trusted: true`) | None | Clean daily experience |
+| Dimension | **ChromeHelm `v1.1.2`** (default DOM) | **Ego Lite `0.6.4.31`** | **Phi `2.20.1`** (stock `observe()`) | Takeaway |
+|---|---:|---:|---:|---|
+| **13-Site Pass Rate** | **12 / 13 (92.3%)** | **12 / 13 (92.3%)** | 11 / 13 (84.6%) | Tied #1, **0 open timeouts** |
+| **10 Common Sites · Full-Flow Tokens** | **4,424 tokens** | 48,956 tokens | 218,265 tokens | **-91.0% vs Ego · -98.0% vs Phi** |
+| **10 Common Sites · First Snapshot (median)** | **224.5 tokens** | 2,405 tokens | 7,511 tokens | **10.7× leaner** than Ego Lite |
+| **Median Full-Flow Time per Site** | **1.83 s** | 2.66 s | 4.02 s | Fastest end-to-end |
+| **Element Click Latency (median)** | **6.5 ms** | 96.6 ms | 1,031.1 ms | **14.9× faster vs Ego · 159× vs Phi** |
+| **Form Fill Latency (median)** | **3.7 ms** | 8.3 ms | 2,187.8 ms | **2.2× faster vs Ego · 591× vs Phi** |
+| **Page Scroll Latency (median)** | **3.2 ms** | 358.4 ms | 2,259.4 ms | **112× faster vs Ego · 706× vs Phi** |
+| **Mean Action Receipt Tokens** | 8.8 tokens | **1.6 tokens** | 2.3 tokens | Receipts are tiny; 96%+ is snapshots |
+| **Browser Ecosystem & Sync** | **Stock Chrome + Native Sync** | No official multi-device sync | Separate Chromium fork | **Zero migration cost** |
+| **Debugging Banner** | **None in default DOM mode** | None | None | Transient only on screenshot / `trusted: true` |
 
-> **Practical note**: Default DOM interaction passed 9/9 verified form, search, and SPA tests with zero debugging banner. For background collapsed tabs, avoid `{ trusted: true }` (Chrome CDP input on unfocused collapsed tabs can stall); use `{ mode: 'window' }` when native trusted clicks are strictly required.
+> **Honest architectural tradeoff**: Custom Chromium builds (such as Ego Lite) maintain a kernel-level floor for banner-free native input and obscure protected surfaces. ChromeHelm covers 95%+ of everyday cross-origin iframes, open/closed Shadow DOM, and real form flows right inside your stock Chrome — trading away the need for a third-party browser fork in exchange for **native Chrome Sync, millisecond speed, and 91%–98% lower token usage**. When hardware-level input is needed, pass `{ trusted: true }` in `{ mode: 'window' }`.
 
 ### Reproduce on Your Own Machine (Offline End-to-End Task Benchmark)
 
