@@ -174,3 +174,7 @@ node uninstall_linux.mjs
 ## 开源协议
 
 [MIT](LICENSE)
+
+## 隐私
+
+[隐私政策（简体中文 / English）](PRIVACY.md)

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXTENSION_ID, HOST_NAME } from "../extension/shared.mjs";
 import { startHttp } from "../host/http.mjs";
-import { checkInstall, chromeManifest, extensionId, installFiles, linuxNativeManifestDir, macNativeManifestDir, safePath, skillTargets, uninstallFiles, verifyRegistration, wrapNode, wrapPosixNode } from "../install-checks.mjs";
+import { checkInstall, chromeManifest, extensionId, extensionPlan, installFiles, linuxNativeManifestDir, macNativeManifestDir, safePath, skillTargets, uninstallFiles, verifyRegistration, wrapNode, wrapPosixNode } from "../install-checks.mjs";
 import { isolatedTemp } from "../tools/probe-native.mjs";
 
 const runner = fileURLToPath(new URL("../skill/scripts/runner.mjs", import.meta.url));
@@ -175,4 +175,49 @@ test("installer refuses traversal, redirected directories, and unowned changes; 
   assert.equal(existsSync(join(root, "scripts", "runner.mjs")), false);
   assert.equal(readFileSync(join(root, "SKILL.md"), "utf8"), "personal edit");
   assert.equal(readFileSync(join(root, "extra.txt"), "utf8"), "personal file");
+});
+
+test("popup and RGBA PNG icons match the manifest, installer and privacy policy", () => {
+  const extensionFile = (entry) => readFileSync(new URL(`../extension/${entry}`, import.meta.url));
+  const manifest = JSON.parse(extensionFile("manifest.json"));
+  const icons = { 16: "icons/icon-16.png", 48: "icons/icon-48.png", 128: "icons/icon-128.png" };
+  assert.deepEqual(manifest.icons, icons);
+  assert.deepEqual(manifest.action, { default_icon: icons, default_title: "ChromeHelm", default_popup: "popup.html" });
+  assert.ok(["popup.html", "popup.js", ...Object.values(icons)].every((entry) => extensionPlan.includes(entry)));
+  for (const [name, bytes] of [...Object.entries(icons).map(([size, entry]) => [size, extensionFile(entry)]),
+    [512, readFileSync(new URL("../assets/icon-512.png", import.meta.url))]]) {
+    const size = Number(name);
+    assert.deepEqual([...bytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.equal(bytes.toString("ascii", 12, 16), "IHDR");
+    assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20), bytes[25]], [size, size, 6]);
+  }
+  const html = extensionFile("popup.html").toString("utf8");
+  assert.deepEqual(html.match(/<script\b[^>]*>[\s\S]*?<\/script>/g), ['<script src="popup.js" defer></script>']);
+  assert.match(html, /https:\/\/github\.com\/Bohanfree\/chrome-helm\/blob\/main\/PRIVACY\.md/);
+  const policy = readFileSync(new URL("../PRIVACY.md", import.meta.url), "utf8");
+  for (const permission of [...manifest.permissions, ...manifest.host_permissions]) {
+    assert.equal(policy.split(`\`${permission}\``).length - 1, 2, `Document ${permission} in both languages`);
+  }
+});
+
+test("extension assets install as binary, update safely and uninstall with their empty icons directory", (t) => {
+  const temp = isolatedTemp("chrome-agent-extension-");
+  t.after(temp.cleanup);
+  const root = join(temp.directory, "extension");
+  const entries = extensionPlan.map((entry) => [entry, readFileSync(new URL(`../extension/${entry}`, import.meta.url))]);
+  installFiles(root, entries);
+  checkInstall(root, entries);
+  for (const [entry, data] of entries) assert.ok(data.equals(readFileSync(join(root, entry))));
+  const icon = "icons/icon-16.png";
+  installFiles(root, [[icon, Buffer.from([1, 2, 3])]]);
+  installFiles(root, entries);
+  const personal = join(root, "icons", "personal.png");
+  writeFileSync(personal, "personal icon");
+  assert.deepEqual(uninstallFiles(root, extensionPlan), []);
+  assert.equal(readFileSync(personal, "utf8"), "personal icon");
+  assert.ok(extensionPlan.every((entry) => !existsSync(join(root, entry))));
+  const clean = join(temp.directory, "clean-extension");
+  installFiles(clean, entries);
+  assert.deepEqual(uninstallFiles(clean, extensionPlan), []);
+  assert.equal(existsSync(join(clean, "icons")), false);
 });

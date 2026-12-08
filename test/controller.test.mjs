@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { test } from "node:test";
 import { Controller } from "../extension/controller.mjs";
-import { LEASE_MS } from "../extension/shared.mjs";
+import { HOST_NAME, LEASE_MS, VERSION } from "../extension/shared.mjs";
 
 globalThis.crypto ??= webcrypto;
 const first = "runner-one";
@@ -92,6 +92,83 @@ function fakeChrome() {
   };
   return { api, calls, tabs, windows, groups, docs, contents };
 }
+
+test("popup reports a pong-backed connection and cannot unlock a persisted takeover", async (t) => {
+  const { api, calls, tabs, docs } = fakeChrome();
+  const events = () => ({ addListener(listener) { this.listener = listener; } });
+  const links = [];
+  const schedule = globalThis.setTimeout;
+  const timers = [];
+  t.mock.method(globalThis, "setTimeout", (callback, delay, ...args) => {
+    const timer = schedule(callback, delay, ...args);
+    timers.push(timer);
+    return timer;
+  });
+  t.mock.method(globalThis, "setInterval", () => undefined);
+  t.after(() => {
+    timers.forEach(clearTimeout);
+    delete globalThis.chrome;
+  });
+  Object.assign(api.runtime, {
+    onStartup: events(), onInstalled: events(), onMessage: events(),
+    connectNative(name) {
+      assert.equal(name, HOST_NAME);
+      const link = { onDisconnect: events(), onMessage: events(), sent: [], postMessage(message) { this.sent.push(message); } };
+      links.push(link);
+      return link;
+    },
+  });
+  api.alarms = { onAlarm: events(), create() {} };
+  for (const [target, names] of [[api.tabs, ["onCreated", "onRemoved", "onReplaced"]], [api.webNavigation, ["onCommitted"]], [api.debugger, ["onDetach"]]]) {
+    for (const name of names) target[name] = events();
+  }
+  const query = api.tabs.query;
+  api.tabs.query = (options) => query(options.active ? { active: true } : {});
+  api.scripting = { async executeScript(details) { calls.push(["inject", details]); } };
+  await api.storage.local.set({ ownership: "user", ownerStamp: 42 });
+  globalThis.chrome = api;
+  await import("../extension/background.js");
+  const sender = { id: api.runtime.id };
+  const listener = api.runtime.onMessage.listener;
+  const popup = (action, extra = {}) => new Promise((resolve) => {
+    assert.equal(listener({ channel: "chrome-agent-popup", action, ...extra }, sender, resolve), true);
+  });
+  const expected = { connected: false, version: VERSION, ownership: "user", activeWorkspaces: 0, tabId: 1, tabSupported: true };
+  assert.deepEqual(await popup("status"), expected);
+  assert.deepEqual(links[0].sent, [{ kind: "ping" }]);
+  links[0].onMessage.listener({ kind: "pong", token: "synthetic-placeholder" });
+  assert.deepEqual(await popup("status"), { ...expected, connected: true });
+  links[0].onDisconnect.listener();
+  links[0].onMessage.listener({ kind: "pong" });
+  assert.deepEqual(await popup("status"), expected);
+  const reconnect = popup("reconnect");
+  await Promise.resolve();
+  assert.equal(links.length, 2);
+  links[1].onMessage.listener({ kind: "pong" });
+  assert.deepEqual(await reconnect, { ...expected, connected: true });
+
+  assert.equal(listener({ channel: "chrome-agent-popup", action: "takeover" }, { id: "different-extension" }, assert.fail), false);
+  assert.equal(listener({ channel: "chrome-agent-popup", action: "takeover" }, { ...sender, tab: { id: 1 } }, assert.fail), false);
+  assert.equal(await popup("return"), null);
+  assert.equal(await popup("ownership.set", { owner: "agent" }), null);
+  assert.equal((await popup("takeover", { owner: "agent" })).ownership, "user");
+
+  assert.equal((await popup("showPill", { tabId: 2 })).ownership, "user");
+  assert.deepEqual(calls.filter(([kind]) => kind === "inject"), [["inject", {
+    target: { tabId: 1, frameIds: [0] }, files: ["content-core.js", "content.js"],
+  }]]);
+  tabs.get(1).url = "chrome://settings/";
+  assert.equal((await popup("showPill")).tabSupported, false);
+  assert.equal(calls.filter(([kind]) => kind === "inject").length, 1);
+  assert.equal((await api.storage.local.get("ownership")).ownership, "user");
+
+  tabs.get(1).url = "https://user.example/";
+  docs.set(1, [{ frameId: 0, documentId: "active-page" }]);
+  const capsule = { ...sender, tab: tabs.get(1), frameId: 0, documentId: "active-page", url: tabs.get(1).url };
+  assert.equal((await new Promise((resolve) => listener({ channel: "chrome-agent-content", action: "return", ownerStamp: 42 }, capsule, resolve))).ownership, "agent");
+  assert.equal((await popup("takeover")).ownership, "user");
+  assert.equal((await api.storage.local.get("ownership")).ownership, "user");
+});
 
 test("group is silent, concurrent leases are independent, and auto-cleanup never removes user tabs", async () => {
   const fixture = fakeChrome();

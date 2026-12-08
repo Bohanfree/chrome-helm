@@ -54,5 +54,6 @@ try {
   assert.equal(probe.bridgeVersion, VERSION);
   const label = isMac ? "macOS NativeMessagingHosts" : isLinux ? `Linux (${linuxBrowser}) NativeMessagingHosts` : "HKCU";
   const launcherName = isPosix ? "host.sh" : "host.cmd";
-  console.log(`PASS: ${label}, fixed extension ${EXTENSION_ID}, manifest, ${targets.length} Skill locations, ${launcherName} without PATH, framed ping/RPC and authenticated /health on ${probe.port}; host exit ${probe.nativeExit}`);
+  const extensionReadback = isPosix ? `, ${extensionPlan.length} installed extension files` : "";
+  console.log(`PASS: ${label}, fixed extension ${EXTENSION_ID}, manifest${extensionReadback}, ${targets.length} Skill locations, ${launcherName} without PATH, framed ping/RPC and authenticated /health on ${probe.port}; host exit ${probe.nativeExit}`);
 } catch (error) { console.error(`[verify] ${error.message}`); process.exitCode = 1; }

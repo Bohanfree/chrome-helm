@@ -174,3 +174,7 @@ Uninstallation removes only the Native Messaging registration and unmodified bri
 ## License
 
 [MIT](LICENSE)
+
+## Privacy
+
+[Privacy Policy (English / 简体中文)](PRIVACY.md)

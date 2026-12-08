@@ -1,5 +1,5 @@
 import { createHash, createPublicKey, randomUUID } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { EXTENSION_ID, HOST_NAME, VERSION } from "./extension/shared.mjs";
@@ -9,7 +9,8 @@ export const installMarker = ".chrome-agent-install.json";
 export const runtimePlan = ["host/main.mjs", "host/http.mjs", "host/native.mjs", "host/host.cmd", "extension/shared.mjs"];
 export const runtimePlanPosix = ["host/main.mjs", "host/http.mjs", "host/native.mjs", "host/host.sh", "extension/shared.mjs"];
 export const runtimePlanMac = runtimePlanPosix;
-export const extensionPlan = ["background.js", "content-core.js", "content.js", "controller.mjs", "manifest.json", "page.mjs", "shared.mjs", "workspaces.mjs"];
+export const extensionPlan = ["background.js", "content-core.js", "content.js", "controller.mjs", "manifest.json", "page.mjs",
+  "popup.html", "popup.js", "shared.mjs", "workspaces.mjs", "icons/icon-16.png", "icons/icon-48.png", "icons/icon-128.png"];
 export const skillPlan = ["SKILL.md", "scripts/runner.mjs", "scripts/lib/helpers.mjs"];
 const hash = (data) => createHash("sha256").update(data).digest("hex");
 const norm = (path) => process.platform === "win32" ? path.toLowerCase() : path;
@@ -168,8 +169,17 @@ export function uninstallFiles(root, allow) {
     if (!/^[a-f0-9]{64}$/.test(expected || "")) continue;
     const path = safePath(root, name);
     if (!existsSync(path)) continue;
-    if (hash(readFileSync(path)) === expected) unlinkSync(path);
-    else retained.push(path);
+    if (hash(readFileSync(path)) !== expected) {
+      retained.push(path);
+      continue;
+    }
+    unlinkSync(path);
+    for (let dir = dirname(path); dir !== resolve(root); dir = dirname(dir)) {
+      try { rmdirSync(dir); } catch (error) {
+        if (error.code !== "ENOTEMPTY" && error.code !== "EEXIST") throw error;
+        break;
+      }
+    }
   }
   const marker = safePath(root, installMarker);
   if (existsSync(marker)) unlinkSync(marker);

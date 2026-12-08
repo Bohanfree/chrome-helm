@@ -1,5 +1,5 @@
 import { Controller } from "./controller.mjs";
-import { HOST_NAME, MAX_BODY } from "./shared.mjs";
+import { HOST_NAME, MAX_BODY, VERSION } from "./shared.mjs";
 
 const controller = new Controller(chrome);
 const requests = new Map();
@@ -7,6 +7,11 @@ let port;
 let heartbeat;
 let retry;
 let retryDelay = 500;
+let nativeConnected = false;
+
+function ping() {
+  try { port?.postMessage({ kind: "ping" }); } catch {}
+}
 
 function connect() {
   if (port) return;
@@ -18,13 +23,15 @@ function connect() {
       void chrome.runtime.lastError;
       if (port !== link) return;
       port = undefined;
+      nativeConnected = false;
       requests.clear();
       clearInterval(heartbeat);
       retry = setTimeout(connect, retryDelay);
       retryDelay = Math.min(30_000, retryDelay * 2);
     });
     link.onMessage.addListener((message) => {
-      if (message?.kind === "pong") { retryDelay = 500; return; }
+      if (port !== link) return;
+      if (message?.kind === "pong") { nativeConnected = true; retryDelay = 500; return; }
       if (message?.kind !== "request" || !Number.isSafeInteger(message.id) || typeof message.part !== "string") return;
       const entry = requests.get(message.id) || { size: 0, parts: [] };
       entry.size += message.part.length;
@@ -53,10 +60,33 @@ function connect() {
         }
       })();
     });
-    const ping = () => { try { link.postMessage({ kind: "ping" }); } catch {} };
     ping();
     heartbeat = setInterval(ping, 15_000);
   } catch { retry = setTimeout(connect, 5000); }
+}
+
+async function fromPopup(action) {
+  await controller.ready;
+  switch (action) {
+    case "status": break;
+    case "reconnect":
+      if (port) ping();
+      else connect();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      break;
+    case "showPill": break;
+    case "takeover": await controller.changeOwner("user"); break;
+    default: return null;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const tabId = Number.isSafeInteger(tab?.id) && tab.id >= 0 ? tab.id : null;
+  const tabSupported = tabId !== null && !tab.incognito && /^https?:\/\//i.test(tab.url || "");
+  if (action === "showPill" && tabSupported) {
+    await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ["content-core.js", "content.js"] });
+    await controller.showPill(tabId);
+  }
+  return { connected: nativeConnected, version: VERSION, ownership: controller.state.owner,
+    activeWorkspaces: controller.state.workspaces.length, tabId, tabSupported };
 }
 
 chrome.runtime.onStartup.addListener(connect);
@@ -71,14 +101,12 @@ chrome.tabs.onRemoved.addListener((id) => void controller.onTabRemoved(id).catch
 chrome.tabs.onReplaced.addListener((added, removed) => void controller.onTabReplaced(added, removed).catch(() => {}));
 chrome.webNavigation.onCommitted.addListener(({ tabId }) => controller.pages.clearTab(tabId));
 chrome.debugger.onDetach.addListener(({ tabId }) => controller.pages.onDetach(tabId));
-chrome.action.onClicked.addListener((tab) => {
-  if (tab.incognito || !/^https?:\/\//i.test(tab.url || "")) return;
-  void controller.ready.then(async () => {
-    await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ["content-core.js", "content.js"] });
-    await controller.showPill(tab.id);
-  }).catch(() => {});
-});
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.channel === "chrome-agent-popup") {
+    if (sender.id !== chrome.runtime.id || sender.tab) return false;
+    fromPopup(message.action).then(respond, () => respond(null));
+    return true;
+  }
   if (message?.channel !== "chrome-agent-content") return false;
   connect();
   controller.fromContent(message, sender).then(respond, () => respond(null));
