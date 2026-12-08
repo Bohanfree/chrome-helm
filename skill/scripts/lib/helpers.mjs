@@ -193,7 +193,11 @@ export function navigate(url, opts = {}) { return navigateAction("navigate", { .
 export function back(opts = {}) { return navigateAction("back", opts); }
 export function forward(opts = {}) { return navigateAction("forward", opts); }
 export function reload(opts = {}) { return navigateAction("reload", opts); }
-export function waitForLoad(timeoutMs = 20_000) { return page("waitForLoad", { timeoutMs }); }
+export function waitForLoad(timeoutOrOpts = 20_000, opts = {}) {
+  const { timeoutMs = 20_000, waitUntil } = typeof timeoutOrOpts === "object" && timeoutOrOpts !== null
+    ? timeoutOrOpts : { timeoutMs: timeoutOrOpts, ...opts };
+  return page("waitForLoad", { timeoutMs, waitUntil });
+}
 export function pageInfo() { return page("info"); }
 export function observe({ compact = true, viewportOnly = true, bufferPx = 120, ...opts } = {}) {
   return page("scan", { ...opts, viewportOnly, bufferPx, compactLoc: compact });

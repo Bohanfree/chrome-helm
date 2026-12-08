@@ -1,4 +1,4 @@
-export const VERSION = "1.1.0";
+export const VERSION = "1.1.1";
 export const HOST_NAME = "com.bohan.chrome_agent_bridge";
 export const EXTENSION_ID = "hicneekdbkllhbefhbpokpghigemegfm";
 export const DEFAULT_PORT = 19333;

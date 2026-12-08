@@ -3,6 +3,12 @@ import { Workspaces, emptyState } from "./workspaces.mjs";
 import { PageController } from "./page.mjs";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const INTERACTIVE_SETTLE_MS = 1_200;
+const checkWaitUntil = (waitUntil = "auto") => {
+  if (!["auto", "domcontentloaded", "interactive", "complete"].includes(waitUntil)) {
+    throw new Error("waitUntil must be auto, domcontentloaded, interactive or complete");
+  }
+};
 const idOf = (value, label) => {
   const number = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
   if (!Number.isSafeInteger(number) || number < 0) throw new Error(`${label} is required`);
@@ -15,6 +21,7 @@ const missingTab = (error) => /(?:No tab with id|Invalid tab ID)/i.test(error?.m
 export class Controller {
   constructor(api, now = Date.now) {
     this.api = api;
+    this.now = now;
     this.state = emptyState();
     this.selected = new Map();
     this.pillTabs = new Set();
@@ -365,13 +372,39 @@ export class Controller {
       default: throw new Error("Unknown Chrome group operation");
     }
   }
-  async waitLoad(tabId, timeoutMs, expected) {
-    const end = Date.now() + Math.min(40_000, Math.max(0, Number(timeoutMs ?? 20_000) || 0));
+  async waitLoad(tabId, timeoutMs, expected, waitUntil = "auto") {
+    checkWaitUntil(waitUntil);
+    const end = this.now() + Math.min(40_000, Math.max(0, Number(timeoutMs ?? 20_000) || 0));
+    const committed = (tab) => !tab.pendingUrl && (!expected || tab.url !== expected);
+    let interactiveSince, interactiveUrl;
     do {
       const tab = await this.tab(tabId);
-      if (tab.status === "complete" && !tab.pendingUrl && (!expected || tab.url !== expected)) return { loaded: true, tabId, url: tab.url };
-      if (Date.now() >= end) break;
-      await pause(100);
+      let readyState;
+      if (committed(tab)) {
+        if (tab.status === "complete") readyState = "complete";
+        else if (waitUntil !== "complete" && /^https?:\/\//i.test(tab.url || "")) {
+          const info = await this.pages.dispatch("page.info", tab, {}).catch(() => null);
+          if (info?.readyState === "interactive" || info?.readyState === "complete") {
+            const current = await this.tab(tabId);
+            if (committed(current) && current.url === tab.url && (!info.url || info.url === tab.url)) {
+              readyState = current.status === "complete" ? "complete" : info.readyState;
+            }
+          }
+        }
+      }
+      let deadline = end;
+      if (readyState) {
+        const loaded = { loaded: true, readyState, tabId, url: tab.url };
+        if (readyState === "complete" || waitUntil !== "auto") return loaded;
+        if (interactiveUrl !== tab.url) interactiveSince = undefined;
+        interactiveUrl = tab.url;
+        interactiveSince ??= this.now();
+        deadline = Math.min(end, interactiveSince + INTERACTIVE_SETTLE_MS);
+        if (this.now() >= deadline) return { ...loaded, settledAfterInteractive: true };
+      } else interactiveSince = undefined;
+      const remaining = deadline - this.now();
+      if (remaining <= 0) break;
+      await pause(Math.min(100, remaining));
     } while (true);
     return { loaded: false, timedOut: true, tabId };
   }
@@ -402,10 +435,11 @@ export class Controller {
     }
     const epoch = this.generation;
     if (!readOnly(method, args)) this.guard();
+    if (args.waitLoad === true) checkWaitUntil(args.waitUntil);
     const current = this.workspaces.find(args.leaseWorkspaceId);
     if (client && this.workspaces.renew(current, client)) await this.save();
     if (method === "status") return { bridgeVersion: VERSION, ownership: this.state.owner, tabId: args.tabId ?? (client ? this.getSelection(client) : null),
-      defaultMode: "group", leaseTtlMs: LEASE_MS };
+      defaultMode: "window", leaseTtlMs: LEASE_MS };
     if (method === "workspace.list") return { workspaces: this.state.workspaces.map((item) => this.view(item)) };
     if (method === "tab.list") return this.listTabs(args, client);
     if (method === "folder.list") return this.groups(method, args);
@@ -414,7 +448,7 @@ export class Controller {
     let result;
     if (method.startsWith("page.") && !["page.navigate", "page.back", "page.forward", "page.reload"].includes(method)) {
       const tab = await this.tab(args.tabId ?? this.getSelection(client));
-      if (method === "page.waitForLoad") return this.waitLoad(tab.id, args.timeoutMs);
+      if (method === "page.waitForLoad") return this.waitLoad(tab.id, args.timeoutMs, undefined, args.waitUntil);
       if (!readOnly(method, args) && epoch !== this.generation) throw pausedError();
       return this.pages.dispatch(method, tab, args);
     }
@@ -423,7 +457,7 @@ export class Controller {
       return this.mutate(method, args);
     });
     if (args.waitLoad === true && result?.tabId != null) {
-      const loaded = await this.waitLoad(result.tabId, args.timeoutMs, result.previousUrl);
+      const loaded = await this.waitLoad(result.tabId, args.timeoutMs, result.previousUrl, args.waitUntil);
       return { ...result, ...loaded };
     }
     return result;

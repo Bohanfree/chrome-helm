@@ -4,7 +4,7 @@
 
 **让 AI 在后台独立窗口替你掌舵原版 Google Chrome——极速、省 Token、零打扰，不需要 `--remote-debugging-port`、不修改浏览器二进制、不用迁移到第三方套壳浏览器。**
 
-ChromeHelm（v1.1.0）通过 **MV3 解压扩展 + 本地 Node.js Native Messaging Host + 开箱即用 `chrome-browser` Skill**，支持 **Windows**、**macOS** 与 **Linux**，直接复用你日常 Chrome Profile 的全部登录态与扩展生态。
+ChromeHelm（v1.1.1）通过 **MV3 解压扩展 + 本地 Node.js Native Messaging Host + 开箱即用 `chrome-browser` Skill**，支持 **Windows**、**macOS** 与 **Linux**，直接复用你日常 Chrome Profile 的全部登录态与扩展生态。
 
 ![ChromeHelm vs Ego Lite 实测对比](assets/benchmark-zh.svg)
 
@@ -130,6 +130,8 @@ await openTab('https://example.com/', { active: false, waitLoad: true })
 console.log(await viewportSnapshot())
 EOF
 ```
+
+启用 `waitLoad: true` 时，`waitUntil` 默认为 `'auto'`：优先等页面完整加载，若 DOM 持续处于 `interactive`，最多等 1.2 秒即返回。可用 `'domcontentloaded'`（也可写 `'interactive'`）在 DOM 就绪时立即返回，或用 `'complete'` 严格等待 Chrome 完整加载。也可单独调用 `waitForLoad({ timeoutMs: 10000, waitUntil: 'complete' })`。
 
 完整 56 个 helper 接口与 Windows PowerShell 批处理示例见 [skill/SKILL.md](skill/SKILL.md)。
 

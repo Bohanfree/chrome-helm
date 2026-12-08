@@ -4,8 +4,8 @@ import { __autoCleanup, complete, enterWorkspace, health, listTabs, openTab, sta
 try {
   const endpoint = await health();
   const bridge = await status();
-  assert.equal(endpoint.bridgeVersion, "1.1.0");
-  assert.equal(bridge.bridgeVersion, "1.1.0");
+  assert.equal(endpoint.bridgeVersion, "1.1.1");
+  assert.equal(bridge.bridgeVersion, "1.1.1");
   if (bridge.ownership !== "agent") throw new Error("Chrome is under manual control. Finish and click 「交还 Agent」 first.");
   const workspace = await enterWorkspace(`Bridge self-check ${Date.now()}`, { create: true, switchTo: false });
   const tab = await openTab("https://example.com/", { active: false, waitLoad: true });

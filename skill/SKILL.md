@@ -1,7 +1,7 @@
 ---
 name: chrome-browser
 description: Operate the selected logged-in Chrome profile through a locally registered Native Messaging bridge, with silent background tab groups, compact snapshots and explicit manual takeover.
-version: 1.1.0
+version: 1.1.1
 ---
 
 # Chrome Browser
@@ -22,6 +22,7 @@ console.log(await viewportSnapshot())
 - For page actions select an explicit tab first. Use `viewportSnapshot({ maxChars: 16000, bufferPx: 120, fullPage: false, diff: false })` to scan open/closed page Shadow DOM and supported visible child frames, including `about:blank` and `about:srcdoc` under HTTP(S). Refs such as `@f21_4` are scoped to the runner/tab/document. Re-scan after navigation or a stale ref. `observe`, `readerArticle`, `pageInfo`, `compactSnapshot` are available.
 - `click`, `hover`, `fill`/`fillInput`, `press`, `type`, and `scroll` default to untrusted DOM events; no debugger banner. DOM `press` dispatches events, not browser default shortcuts. Explicitly opt into `{ trusted: true }` for native page input. Trusted pointer actions can scroll off-screen ancestor frames before hit-testing; pass `scrollIntoView: false` to opt out. `screenshot(path, opts)` temporarily attaches Chrome's debugger too; warn when needed. Use `{ detach: false }` for short reuse or `detach()` to explicitly release it. Trusted scrolling uses a relative `by`/`dx` wheel delta.
 - Navigation: `navigate`, `back`, `forward`, `reload`, `waitForLoad`; only HTTP(S) and exact `about:blank` are accepted for initial URLs. Waiting: `waitFor(selector)` or `waitFor({ expr, timeoutMs })`. `evalInPage` runs in the page world, subject to the site's CSP; it is not a way to access extension privileges.
+- With `waitLoad: true`, `openTab` and navigation accept `waitUntil`. The default `'auto'` prefers `complete` and accepts an HTTP(S) document that stays `interactive` for up to 1.2 seconds (or until the timeout). Use `'domcontentloaded'` (alias `'interactive'`) to return as soon as the document is interactive, or `'complete'` to wait for Chrome's full load. Standalone forms: `waitForLoad(10000)`, `waitForLoad({ timeoutMs: 10000, waitUntil: 'complete' })`, or `waitForLoad(10000, { waitUntil: 'domcontentloaded' })`.
 - Tabs/workspaces: `listWorkspaces`, `enterWorkspace`, `switchWorkspace`, `removeWorkspace`, `complete`, `keepWorkspace`, `openTab`, `listTabs`, `selectTab`, `closeTab`, `moveTabsToWorkspace`, `pinTab`, `unpinTab`, `unloadTabs`.
 - Groups/folders: `listTabGroups`, `createTabGroup`, `updateTabGroup`, `addTabsToGroup`, `removeTabsFromGroup`, `ungroupTabGroup`, `closeTabGroup`, `unloadGroup`. Zen aliases: `listFolders`, `createFolder`, `updateFolder`, `addTabsToFolder`, `removeTabsFromFolder`, `moveFolderToWorkspace`, `ungroupFolder`, `deleteFolder`, `unloadFolder`. Chrome has no nested folders or Essentials; nesting becomes a flat group with a warning. Explicit close operations are destructive; use only on requested tabs/groups. Discard reports actual outcomes and skips active/already discarded tabs.
 - Diagnostics: `status()`, `health()`, `readBridgeInfo()` (no token), `sleep(ms)`. `debugConsole()` reports unsupported, and `hidePill()` deliberately does not hide the takeover control.

@@ -120,9 +120,12 @@ test("default window mode explicitly asks for no focus and keepWorkspace prevent
   const fixture = fakeChrome();
   let now = 0;
   const bridge = new Controller(fixture.api, () => now);
+  assert.equal((await bridge.dispatch("status")).defaultMode, "window");
+  assert.equal((await bridge.dispatch("workspace.enter", { clientId: first })).mode, "window");
   const tab = await bridge.dispatch("tab.open", { clientId: first, url: "about:blank", waitLoad: true });
   assert.equal(tab.mode, "window");
   assert.equal(tab.loaded, true);
+  assert.equal(tab.readyState, "complete");
   const create = fixture.calls.find(([event]) => event === "windows.create");
   assert.deepEqual(create[1], { focused: false, type: "normal", width: 1280, height: 800, url: "about:blank" });
   assert.equal(tab.groupId, null);
@@ -132,6 +135,116 @@ test("default window mode explicitly asks for no focus and keepWorkspace prevent
   await bridge.tick();
   assert.equal(fixture.tabs.has(tab.tabId), true);
   assert.equal((await bridge.dispatch("workspace.list")).workspaces[0].ephemeral, false);
+});
+
+function loadFixture() {
+  const fixture = fakeChrome();
+  const tab = fixture.tabs.get(1);
+  tab.status = "loading";
+  fixture.docs.set(tab.id, [{ frameId: 0, parentFrameId: -1, documentId: "load", url: tab.url }]);
+  const setInfo = (result) => fixture.contents.set("load", (operation) => {
+    assert.equal(operation, "info");
+    return { url: tab.url, readyState: result() };
+  });
+  return { ...fixture, tab, setInfo };
+}
+
+test("auto waits for a stable interactive document without waiting for slow resources", { timeout: 3000 }, async () => {
+  const fixture = loadFixture();
+  let now = 0, probes = 0;
+  const bridge = new Controller(fixture.api, () => now);
+  fixture.setInfo(() => { now = probes++ * 600; return "interactive"; });
+  assert.deepEqual(await bridge.dispatch("page.waitForLoad", { tabId: 1 }), {
+    loaded: true, readyState: "interactive", settledAfterInteractive: true, tabId: 1, url: fixture.tab.url,
+  });
+  assert.equal(probes, 3);
+  assert.equal(fixture.tab.status, "loading");
+});
+
+test("auto prefers DOM complete within the stability window and accepts interactive at a shorter deadline", { timeout: 3000 }, async () => {
+  const fixture = loadFixture();
+  let now = 0, probes = 0;
+  const bridge = new Controller(fixture.api, () => now);
+  fixture.setInfo(() => {
+    now = probes * 100;
+    return ++probes === 1 ? "interactive" : "complete";
+  });
+  assert.deepEqual(await bridge.waitLoad(1, 5000), {
+    loaded: true, readyState: "complete", tabId: 1, url: fixture.tab.url,
+  });
+  assert.equal(now, 100);
+  fixture.setInfo(() => { now += 10; return "interactive"; });
+  assert.deepEqual(await bridge.waitLoad(1, 20), {
+    loaded: true, readyState: "interactive", settledAfterInteractive: true, tabId: 1, url: fixture.tab.url,
+  });
+  assert.equal(now, 120);
+});
+
+for (const reset of ["pendingUrl", "loading", "url change"]) {
+  test(`auto restarts the stability window on ${reset}`, { timeout: 3000 }, async () => {
+    const fixture = loadFixture();
+    let now = 0, probes = 0, reads = 0;
+    const bridge = new Controller(fixture.api, () => now);
+    const getTab = fixture.api.tabs.get;
+    fixture.api.tabs.get = async (id) => {
+      if (++reads === 3 && reset === "url change") fixture.tab.url += "next";
+      const tab = await getTab(id);
+      if (tab.pendingUrl) delete fixture.tab.pendingUrl;
+      return tab;
+    };
+    fixture.setInfo(() => {
+      now = probes++ === 0 ? 0 : 600 * probes;
+      if (probes === 2) {
+        if (reset === "pendingUrl") fixture.tab.pendingUrl = fixture.tab.url;
+        if (reset === "loading") return "loading";
+      }
+      return "interactive";
+    });
+    assert.deepEqual(await bridge.waitLoad(1, 5000), {
+      loaded: true, readyState: "interactive", settledAfterInteractive: true, tabId: 1, url: fixture.tab.url,
+    });
+    assert.equal(probes, reset === "url change" ? 4 : 5);
+  });
+}
+
+test("DOM readiness is immediate for standalone waits and navigation, tolerating unavailable page info", async () => {
+  const fixture = loadFixture();
+  const bridge = new Controller(fixture.api);
+  const timedOut = { loaded: false, timedOut: true, tabId: 1 };
+  assert.deepEqual(await bridge.dispatch("page.waitForLoad", { tabId: 1, timeoutMs: 0 }), timedOut);
+  fixture.setInfo(() => "interactive");
+  const result = { loaded: true, readyState: "interactive", tabId: 1, url: fixture.tab.url };
+  assert.deepEqual(await bridge.dispatch("page.waitForLoad", { tabId: 1, waitUntil: "interactive" }), result);
+  const url = "https://user.example/next";
+  assert.deepEqual(await bridge.dispatch("page.navigate", { tabId: 1, url, waitLoad: true, waitUntil: "domcontentloaded" }), { ...result, url });
+  assert.equal(fixture.calls.filter(([event]) => event === "page").length, 3);
+});
+
+test("strict waits require a completed tab, and pending, previous and blank URLs cannot use DOM readiness", async () => {
+  const fixture = loadFixture();
+  const bridge = new Controller(fixture.api);
+  fixture.setInfo(() => "complete");
+  const timedOut = { loaded: false, timedOut: true, tabId: 1 };
+  assert.deepEqual(await bridge.dispatch("page.waitForLoad", { tabId: 1, waitUntil: "complete", timeoutMs: 20 }), timedOut);
+  fixture.tab.status = "complete";
+  fixture.tab.pendingUrl = "https://user.example/next";
+  assert.deepEqual(await bridge.waitLoad(1, 0), timedOut);
+  delete fixture.tab.pendingUrl;
+  assert.deepEqual(await bridge.waitLoad(1, 0, fixture.tab.url), timedOut);
+  assert.deepEqual(await bridge.waitLoad(1, 0, undefined, "complete"), {
+    loaded: true, readyState: "complete", tabId: 1, url: fixture.tab.url,
+  });
+  Object.assign(fixture.tab, { status: "loading", url: "about:blank" });
+  assert.deepEqual(await bridge.waitLoad(1, 0), timedOut);
+  assert.ok(!fixture.calls.some(([event]) => event === "page"));
+});
+
+test("invalid load modes are rejected before navigation starts", async () => {
+  const fixture = loadFixture();
+  const bridge = new Controller(fixture.api);
+  await assert.rejects(bridge.dispatch("page.waitForLoad", { tabId: 1, waitUntil: "networkidle" }), /waitUntil must be/);
+  await assert.rejects(bridge.dispatch("page.navigate", { tabId: 1, url: "https://other.example/", waitLoad: true, waitUntil: null }), /waitUntil must be/);
+  assert.ok(!fixture.calls.some(([event]) => event === "tabs.update"));
 });
 
 test("takeover blocks writes, expression waits, foreground selection and cleanup; only current capsule can restore", async () => {

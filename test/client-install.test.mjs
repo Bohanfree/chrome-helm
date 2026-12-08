@@ -69,6 +69,20 @@ return { first, second, cap: capped.length, tokenExposed }
   assert.ok(outcome.calls.every(({ params }) => params.clientId === release.params.clientId));
 });
 
+test("runner waitForLoad accepts legacy numeric and options forms", { timeout: 12_000 }, async (t) => {
+  const outcome = await fakeRunner(t, `
+await waitForLoad()
+await waitForLoad(10000)
+await waitForLoad({ timeoutMs: 6000, waitUntil: 'interactive' })
+await waitForLoad(7000, { waitUntil: 'complete' })
+`, () => ({}));
+  assert.equal(outcome.exit, 0, outcome.stderr);
+  assert.deepEqual(outcome.calls.map(({ method, params }) => [method, params.timeoutMs, params.waitUntil]), [
+    ["page.waitForLoad", 20_000, undefined], ["page.waitForLoad", 10_000, undefined],
+    ["page.waitForLoad", 6_000, "interactive"], ["page.waitForLoad", 7_000, "complete"],
+  ]);
+});
+
 test("snapshot challenge notices distinguish document-level vs aggregate/missing-info signals", { timeout: 12_000 }, async (t) => {
   let step = 0;
   const payloads = [
