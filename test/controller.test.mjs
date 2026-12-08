@@ -247,6 +247,66 @@ test("invalid load modes are rejected before navigation starts", async () => {
   assert.ok(!fixture.calls.some(([event]) => event === "tabs.update"));
 });
 
+test("expression waits retry an initial about:blank and transient document errors", { timeout: 3000 }, async () => {
+  const fixture = loadFixture();
+  const bridge = new Controller(fixture.api);
+  const url = fixture.tab.url;
+  const [frame] = fixture.docs.get(1);
+  fixture.tab.url = frame.url = "about:blank";
+  fixture.setInfo(() => "interactive");
+  const getFrames = fixture.api.webNavigation.getAllFrames;
+  let frameReads = 0, evaluations = 0;
+  fixture.api.webNavigation.getAllFrames = async (args) => {
+    const frames = await getFrames(args);
+    if (++frameReads === 1) fixture.tab.url = frame.url = url;
+    return frames;
+  };
+  fixture.api.scripting = { async executeScript({ args, target }) {
+    assert.deepEqual(target, { tabId: 1, documentIds: ["load"] });
+    assert.deepEqual(args, ["document.readyState === 'interactive'"]);
+    if (++evaluations === 1) throw new Error("Execution context was destroyed.");
+    if (evaluations === 2) return [];
+    return [{ result: { value: true } }];
+  } };
+  assert.deepEqual(await bridge.dispatch("page.waitFor", { tabId: 1, expr: "document.readyState === 'interactive'", timeoutMs: 1500 }),
+    { found: true, value: true });
+  assert.equal(frameReads, 4);
+  assert.equal(evaluations, 3);
+});
+
+test("expression waits time out when the tab stays blank", { timeout: 1000 }, async () => {
+  const fixture = loadFixture();
+  const bridge = new Controller(fixture.api);
+  fixture.tab.url = fixture.docs.get(1)[0].url = "about:blank";
+  assert.deepEqual(await bridge.dispatch("page.waitFor", { tabId: 1, expr: "true", timeoutMs: 50 }), { found: false, timedOut: true });
+});
+
+test("expression waits fail immediately on takeover, challenge and invalid expressions", async () => {
+  const fixture = loadFixture();
+  const bridge = new Controller(fixture.api);
+  let checks = 0;
+  fixture.contents.set("load", () => { checks++; return { challenge: true }; });
+  const wait = (expr) => bridge.dispatch("page.waitFor", { tabId: 1, expr, timeoutMs: 300 });
+  await assert.rejects(wait(" "), /A page expression is required/);
+  assert.equal(checks, 0);
+  await assert.rejects(wait("true"), /Browser challenge detected/);
+  assert.equal(checks, 1);
+  fixture.contents.set("load", () => {
+    checks++;
+    throw Object.assign(new Error("No content response"), { pausedByUser: true });
+  });
+  await assert.rejects(wait("true"), (error) => error.pausedByUser === true);
+  assert.equal(checks, 2);
+  fixture.setInfo(() => "interactive");
+  let evaluations = 0;
+  fixture.api.scripting = { async executeScript() {
+    evaluations++;
+    return [{ result: { error: "Unexpected end of input" } }];
+  } };
+  await assert.rejects(wait("("), /Unexpected end of input/);
+  assert.equal(evaluations, 1);
+});
+
 test("takeover blocks writes, expression waits, foreground selection and cleanup; only current capsule can restore", async () => {
   const fixture = fakeChrome();
   const bridge = new Controller(fixture.api);

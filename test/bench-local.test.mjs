@@ -88,8 +88,8 @@ test("offline benchmark server, ref parser, and end-to-end runner produce verifi
   let nextTabId = 200;
 
   const mockBridge = {
-    async health() { return { ok: true, bridgeVersion: "1.1.1", port: 19333 }; },
-    async status() { return { bridgeVersion: "1.1.1", ownership: "agent" }; },
+    async health() { return { ok: true, bridgeVersion: "1.1.2", port: 19333 }; },
+    async status() { return { bridgeVersion: "1.1.2", ownership: "agent" }; },
     async listTabs() { return { selectedTabId: 100, tabs: [...activeTabs] }; },
     async enterWorkspace(name, opts) { return { workspaceId: `agent-${name}`, mode: opts.mode }; },
     async openTab(url) {

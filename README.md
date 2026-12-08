@@ -4,7 +4,7 @@
 
 **Let AI take the helm of your everyday Google Chrome — fast, ultra-low-token, and silently isolated in an unfocused background window, without `--remote-debugging-port`, without binary patches, and without switching to a third-party wrapper browser.**
 
-ChromeHelm (v1.1.1) connects AI agents directly to your logged-in Chrome profile on **Windows**, **macOS**, and **Linux** through a Manifest V3 extension, a local Node.js Native Messaging Host, and a ready-to-use `chrome-browser` Skill.
+ChromeHelm (v1.1.2) connects AI agents directly to your logged-in Chrome profile on **Windows**, **macOS**, and **Linux** through a Manifest V3 extension, a local Node.js Native Messaging Host, and a ready-to-use `chrome-browser` Skill.
 
 ![ChromeHelm vs Ego Lite Benchmark](assets/benchmark-en.svg)
 

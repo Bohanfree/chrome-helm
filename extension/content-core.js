@@ -23,8 +23,13 @@
     for (let cursor = element; cursor; cursor = parent(cursor)) if (cursor === capsule || challengeNode(cursor)) return true;
     return false;
   };
-  const shadowOf = (element) => !element || element === capsule || blocked(element) ? null :
-    globalThis.chrome?.dom?.openOrClosedShadowRoot?.(element) || element.shadowRoot;
+  const shadowOf = (element) => {
+    if (!element || element === capsule || blocked(element)) return null;
+    if (element.shadowRoot) return element.shadowRoot;
+    if (!(element instanceof HTMLElement)) return null;
+    try { return globalThis.chrome?.dom?.openOrClosedShadowRoot?.(element) || null; }
+    catch { return null; }
+  };
   const rect = (element) => {
     const base = element.getBoundingClientRect();
     if ((base.width && base.height) || style(element).display !== "contents") return base;

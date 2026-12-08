@@ -1,7 +1,7 @@
 ---
 name: chrome-browser
 description: Operate the selected logged-in Chrome profile through a locally registered Native Messaging bridge, with silent background tab groups, compact snapshots and explicit manual takeover.
-version: 1.1.1
+version: 1.1.2
 ---
 
 # Chrome Browser

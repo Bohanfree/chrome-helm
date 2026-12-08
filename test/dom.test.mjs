@@ -23,6 +23,7 @@ test("Chromium DOM: snapshots, closed shadow, frame scrolling, independent refs 
   const fixture = join(temp.directory, "fixture.html");
   writeFileSync(fixture, `<!doctype html><meta charset="utf-8"><title>DOM Probe</title>
 <h1>Browser DOM</h1><div id="contents" style="display:contents">Contents text<button id="flattened" style="display:contents">Flat button</button></div>
+<svg width="0" height="0"><path d="M0 0"/></svg>
 <div id="shadow-host"></div><input id="react" value="old"><div style="position:absolute;top:1500px">Below viewport</div>
 <h2><a id="article-title" href="#article">Nested article title</a></h2>
 <div id="container" tabindex="0" onclick=""><span><button id="nested">Nested control</button></span></div>
@@ -41,7 +42,11 @@ const closed = new WeakMap();
 const attachShadow = Element.prototype.attachShadow;
 Element.prototype.attachShadow = function (init) { const shadow = attachShadow.call(this, init); closed.set(this, shadow); return shadow; };
 const shadowLookups = new Set();
-globalThis.chrome = { dom: { openOrClosedShadowRoot: element => { shadowLookups.add(element); return closed.get(element); } },
+globalThis.chrome = { dom: { openOrClosedShadowRoot: element => {
+  shadowLookups.add(element);
+  if (!(element instanceof HTMLElement)) throw new TypeError("Error in invocation of dom.openOrClosedShadowRoot(HTMLElement element)");
+  return closed.get(element);
+} },
   runtime: { id: 'probe', onMessage: { addListener: fn => { listen = fn } },
   sendMessage: async (message) => { if (message.action !== 'state') relayed.push(message.action); return { ownership: 'agent', ownerStamp: 1, visible: true } } } };
 const root = document.querySelector('#shadow-host').attachShadow({ mode: 'open' });
@@ -97,6 +102,7 @@ queueMicrotask(() => {
     assert(snapshot.text.includes('Buffered Range'), '120px text buffer');
     assert(!dom.scan({ viewportOnly: true, bufferPx: 0 }).text.includes('Buffered Range'), 'Range rejects off-screen text without buffer');
     assert(!snapshot.text.includes('Below viewport') && dom.scan({ viewportOnly: false }).text.includes('Below viewport'), 'viewport vs. full page');
+    assert(![...document.querySelectorAll('svg, path')].some(element => shadowLookups.has(element)), 'SVG nodes never reach Chrome shadow API');
     assert(snapshot.challenge && snapshot.frames.some(frame => frame.challenge), 'CAPTCHA detected and omitted');
     assert(!snapshot.text.includes('Protected') && !dom.hasSelector('iframe[title="reCAPTCHA"]'), 'CAPTCHA omitted in text and selector');
     const input = document.querySelector('#react');

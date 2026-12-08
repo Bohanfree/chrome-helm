@@ -4,6 +4,13 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const http = (url) => /^https?:\/\//i.test(url || "");
 const childUrl = (url) => http(url) || /^about:(?:blank|srcdoc)(?:[?#].*)?$/i.test(url || "");
 const sameDocument = (left, right) => left.frameId === right.frameId && left.documentId === right.documentId;
+const transientExpressionErrors = [
+  /^Page content is available only in loaded HTTP\(S\) tabs$/,
+  /^(?:No content response|Page evaluation (?:failed|timed out))$/,
+  /execution context (?:was destroyed|is not available)|cannot find context with specified id|context (?:was |has been )?invalidated|inspected target navigated/i,
+  /no (?:document|frame) with id|frame with id \d+ (?:was removed|is not ready)|frame (?:was removed|is not ready)/i,
+  /receiving end does not exist|message (?:port|channel) closed|could not establish connection/i,
+];
 function framePath(docs, frame) {
   const path = [];
   let current = docs.find((entry) => sameDocument(entry, frame));
@@ -306,12 +313,19 @@ export class PageController {
         if (frame && await this.send(tab.id, frame, "hasSelector", { selector })) return { found: true };
       } else {
         this.check(epoch);
-        const result = await this.evaluate(tab, { ...args, timeoutMs: Math.max(50, deadline - Date.now()) }, epoch);
-        if (result.value) return { found: true, value: result.value };
+        try {
+          const result = await this.evaluate(tab, { ...args, timeoutMs: Math.max(50, deadline - Date.now()) }, epoch);
+          this.check(epoch);
+          if (result.value) return { found: true, value: result.value };
+        } catch (error) {
+          if (error?.pausedByUser || !transientExpressionErrors.some((pattern) => pattern.test(error?.message))) throw error;
+          this.check(epoch);
+        }
       }
-      if (Date.now() >= deadline) break;
-      await sleep(120);
-    } while (true);
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      await sleep(Math.min(120, remaining));
+    } while (Date.now() < deadline);
     return { found: false, timedOut: true };
   }
   async dispatch(method, tab, args) {

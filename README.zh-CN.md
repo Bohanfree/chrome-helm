@@ -4,7 +4,7 @@
 
 **让 AI 在后台独立窗口替你掌舵原版 Google Chrome——极速、省 Token、零打扰，不需要 `--remote-debugging-port`、不修改浏览器二进制、不用迁移到第三方套壳浏览器。**
 
-ChromeHelm（v1.1.1）通过 **MV3 解压扩展 + 本地 Node.js Native Messaging Host + 开箱即用 `chrome-browser` Skill**，支持 **Windows**、**macOS** 与 **Linux**，直接复用你日常 Chrome Profile 的全部登录态与扩展生态。
+ChromeHelm（v1.1.2）通过 **MV3 解压扩展 + 本地 Node.js Native Messaging Host + 开箱即用 `chrome-browser` Skill**，支持 **Windows**、**macOS** 与 **Linux**，直接复用你日常 Chrome Profile 的全部登录态与扩展生态。
 
 ![ChromeHelm vs Ego Lite 实测对比](assets/benchmark-zh.svg)
 
