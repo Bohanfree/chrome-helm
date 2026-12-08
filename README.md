@@ -4,7 +4,7 @@
 
 **Let AI take the helm of your everyday Google Chrome — fast, ultra-low-token, and silently isolated in an unfocused background window, without `--remote-debugging-port`, without binary patches, and without switching to a third-party wrapper browser.**
 
-ChromeHelm (v1.0.0) connects AI agents directly to your logged-in Chrome profile on **Windows**, **macOS**, and **Linux** through a Manifest V3 extension, a local Node.js Native Messaging Host, and a ready-to-use `chrome-browser` Skill.
+ChromeHelm (v1.1.0) connects AI agents directly to your logged-in Chrome profile on **Windows**, **macOS**, and **Linux** through a Manifest V3 extension, a local Node.js Native Messaging Host, and a ready-to-use `chrome-browser` Skill.
 
 ![ChromeHelm vs Ego Lite Benchmark](assets/benchmark-en.svg)
 
@@ -16,7 +16,7 @@ ChromeHelm (v1.0.0) connects AI agents directly to your logged-in Chrome profile
 |---|---|
 | **Reuse Your Daily Chrome Profile** | Directly inherits your existing logins, cookies, extensions, and proxy setup. Survives Chrome auto-updates with zero binary modification and zero `--remote-debugging-port`. |
 | **Silent Isolated Background Window** | By default (`mode: 'window'`), opens a separate, unfocused 1280×800 background window in the same profile so your main Chrome tab bar stays 100% uncluttered. Auto-cleans both created tabs and `target="_blank"` popup child tabs (`openerTabId`) and closes the temporary window on exit — never touches your own tabs. (Optional `{ mode: 'group' }` in-window collapsed `🤖 Agent` group is also available.) |
-| **Ultra-Low-Token Reading** | `viewportSnapshot()` produces compact, structured viewport text with interactive refs (`@f17_5`) across open Shadow DOM and visible iframes; `readerArticle()` extracts clean main-article prose directly. |
+| **Ultra-Low-Token Reading** | `viewportSnapshot()` scans open and closed page Shadow DOM and supported visible iframes (including `about:blank` and `about:srcdoc` beneath HTTP(S)), returning compact interactive refs like `@f17_5`; `readerArticle()` extracts article prose. |
 | **Millisecond Debugger-Free Interaction** | Default DOM `click`, `fill`, `scroll`, and `type` run in **4–10 ms** without attaching `chrome.debugger` — **no top yellow debugging banner** during everyday reading, form filling, searching, and scrolling. |
 | **On-Demand Screenshot & Native Input** | Supports `screenshot()` and `{ trusted: true }` input on demand, detaching the debugger right after the call. |
 | **Tamper-Resistant Human Takeover** | Closed Shadow DOM bottom-right pill (`👤 你正在接管` / `交还 Agent`). When a login or verification requires human action, RPC can lock control to you — and **only your real click** can unlock and return control to the Agent. |

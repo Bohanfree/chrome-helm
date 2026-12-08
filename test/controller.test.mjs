@@ -215,6 +215,66 @@ test("frame refs route by active document, filter challenges, and only requested
   await assert.rejects(bridge.dispatch("page.click", { ...params, target: "@f17_5" }), /Stale/);
 });
 
+test("nested anonymous frames stay rooted in HTTP(S) and trusted input scrolls each clipped ancestor", async () => {
+  const fixture = fakeChrome();
+  const bridge = new Controller(fixture.api);
+  const params = { tabId: 1, clientId: first };
+  const main = { frameId: 0, parentFrameId: -1, documentId: "root", url: "https://main.example/" };
+  const cross = { frameId: 7, parentFrameId: 0, documentId: "cross", url: "https://cross.example/" };
+  const blank = { frameId: 8, parentFrameId: 7, documentId: "blank", url: "about:blank" };
+  const srcdoc = { frameId: 9, parentFrameId: 8, documentId: "srcdoc", url: "about:srcdoc" };
+  const blocked = { frameId: 10, parentFrameId: 8, documentId: "blocked", url: "about:srcdoc" };
+  const unsafe = { frameId: 11, parentFrameId: 8, documentId: "unsafe", url: "data:text/html,unsafe" };
+  const docs = [main, cross, blank, srcdoc, blocked, unsafe];
+  fixture.docs.set(1, docs);
+  let covered = false;
+  const reset = [];
+  for (const [position, frame] of [main, cross, blank, srcdoc].entries()) {
+    const offscreen = { index: 0, left: 50, top: 900, x: 51, y: 901, width: 500, height: 400, visible: true, transformed: false };
+    const placed = { ...offscreen, top: 35, y: 36 };
+    let box = offscreen;
+    reset.push(() => { box = offscreen; });
+    const info = { url: frame.url, w: 800 - position * 100, h: 600 - position * 100, challenge: false };
+    fixture.contents.set(frame.documentId, (operation, args) => {
+      const frames = position === 3 ? [] : [box, ...(position === 2 ? [{ index: 1, challenge: true }] : [])];
+      if (operation === "info") return info;
+      if (operation === "geometry") return { index: position === 0 ? -1 : 0, info, frames };
+      if (operation === "scan") {
+        if (args.within) assert.equal(args.within, "@4");
+        const ref = `${args.framePrefix}4`;
+        return { info, frames, headings: [], url: frame.url, title: "", text: position === 3 ? `@${ref} button Nested` : "",
+          elements: position === 3 ? [{ ref }] : [] };
+      }
+      if (operation === "point") { assert.equal(args.target, "@4"); return { x: 10, y: 20 }; }
+      if (operation === "frameScroll") { assert.equal(args.index, 0); box = placed; return { info, box }; }
+      if (operation === "framePoint") return !covered;
+      throw new Error(`Unexpected ${operation}`);
+    });
+  }
+  fixture.contents.set("blocked", (operation) => { assert.equal(operation, "geometry"); return { index: 1 }; });
+  const scan = await bridge.dispatch("page.scan", { ...params, viewportOnly: false });
+  assert.match(scan.text, /@f9_4 button Nested/);
+  assert.equal(scan.challenge, true);
+  assert.ok(!fixture.calls.some((entry) => entry[3]?.documentId === "unsafe"));
+  assert.match((await bridge.dispatch("page.scan", { ...params, within: "@f9_4" })).text, /@f9_4/);
+  const target = { ...params, target: "@f9_4", trusted: true };
+  await assert.rejects(bridge.dispatch("page.click", { ...target, scrollIntoView: false }), /clipped/);
+  assert.ok(!fixture.calls.some((entry) => entry[2] === "frameScroll" || entry[0] === "attach"));
+  assert.equal((await bridge.dispatch("page.click", target)).trusted, true);
+  assert.deepEqual(fixture.calls.filter((entry) => entry[2] === "frameScroll").map((entry) => entry[3].documentId), ["blank", "cross", "root"]);
+  const mouse = fixture.calls.find(([event, , args]) => event === "Input.dispatchMouseEvent" && args.type === "mousePressed");
+  assert.deepEqual([mouse[2].x, mouse[2].y], [163, 128]);
+  fixture.calls.length = 0;
+  for (const restore of reset) restore();
+  covered = true;
+  await assert.rejects(bridge.dispatch("page.click", target), /covered/);
+  assert.ok(!fixture.calls.some(([event]) => event === "attach"));
+  fixture.docs.set(1, [main, { ...cross, url: "https://challenge.example/captcha" }, blank, srcdoc]);
+  await assert.rejects(bridge.dispatch("page.click", target), /Stale/);
+  fixture.docs.set(1, [{ ...main, url: "about:blank" }, cross, blank, srcdoc]);
+  assert.deepEqual((await bridge.dispatch("page.scan", params)).elements, []);
+});
+
 test("popup child tabs spawned from active agent tabs are tracked and cleaned up without touching user tabs", async () => {
   const fixture = fakeChrome();
   let now = 100;

@@ -4,7 +4,7 @@
 
 **让 AI 在后台独立窗口替你掌舵原版 Google Chrome——极速、省 Token、零打扰，不需要 `--remote-debugging-port`、不修改浏览器二进制、不用迁移到第三方套壳浏览器。**
 
-ChromeHelm（v1.0.0）通过 **MV3 解压扩展 + 本地 Node.js Native Messaging Host + 开箱即用 `chrome-browser` Skill**，支持 **Windows**、**macOS** 与 **Linux**，直接复用你日常 Chrome Profile 的全部登录态与扩展生态。
+ChromeHelm（v1.1.0）通过 **MV3 解压扩展 + 本地 Node.js Native Messaging Host + 开箱即用 `chrome-browser` Skill**，支持 **Windows**、**macOS** 与 **Linux**，直接复用你日常 Chrome Profile 的全部登录态与扩展生态。
 
 ![ChromeHelm vs Ego Lite 实测对比](assets/benchmark-zh.svg)
 
@@ -16,7 +16,7 @@ ChromeHelm（v1.0.0）通过 **MV3 解压扩展 + 本地 Node.js Native Messagin
 |---|---|
 | **直接复用日常 Chrome** | 继承你日常 Chrome 里的全部登录态、Cookie、扩展与代理配置；不复制 Cookie、不改 Chrome 二进制和快捷方式、**Chrome 自动升级不掉桥**。 |
 | **独立无焦点后台窗口不打扰主屏** | 默认采用独立无焦点 1280×800 后台窗口（`mode: 'window'`）干活，你正在看的主窗口标签栏彻底保持干净、绝不冒出多余标签组；任务结束自动清理创建的临时标签与网页 `target="_blank"` 弹出的子标签（按 `openerTabId` 追踪）并自动收起关闭临时窗口，绝不误删你的原有标签。（仍可选 `{ mode: 'group' }` 折叠标签组模式。） |
-| **极省 Token 网页阅读** | `viewportSnapshot()` 视口紧凑扫描（穿透开放 Shadow DOM 与可见 iframe，生成 `@f17_5` 精简引用）+ `readerArticle()` 正文直抽，大幅压缩上下文消耗。 |
+| **极省 Token 网页阅读** | `viewportSnapshot()` 扫描页面开放和闭合的 Shadow DOM，以及支持的可见 iframe（含 HTTP(S) 页面下的 `about:blank` 和 `about:srcdoc`），生成 `@f17_5` 等精简引用；`readerArticle()` 可直抽正文。 |
 | **毫秒级无横幅键鼠交互** | 默认 DOM `click` / `fill` / `scroll` / `type` 仅需 **4–10 ms**，**完全不挂载 `chrome.debugger`（顶部不弹黄色调试横幅）**，日常读网页、填表、搜索、滚动丝滑无打扰。 |
 | **按需截图与原生输入** | 需要时支持 `screenshot()` 后台截图与 `{ trusted: true }` 原生输入，调用结束立即卸载调试器。 |
 | **防失控人工接管胶囊** | 右下角闭合 Shadow DOM 悬浮胶囊（`👤 你正在接管` / `交还 Agent`）。遇需人工介入的场景时，RPC 只能将控制权锁给用户、**绝不能自行解锁**，只有你本人真实点击才交还控制权。 |

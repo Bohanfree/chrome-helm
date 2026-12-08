@@ -2,6 +2,18 @@ import { challengeFrame, pausedError } from "./shared.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const http = (url) => /^https?:\/\//i.test(url || "");
+const childUrl = (url) => http(url) || /^about:(?:blank|srcdoc)(?:[?#].*)?$/i.test(url || "");
+const sameDocument = (left, right) => left.frameId === right.frameId && left.documentId === right.documentId;
+function framePath(docs, frame) {
+  const path = [];
+  let current = docs.find((entry) => sameDocument(entry, frame));
+  while (current?.frameId) {
+    if (!childUrl(current.url) || challengeFrame(current.url) || path.includes(current)) return [];
+    path.push(current);
+    current = docs.find((entry) => entry.frameId === current.parentFrameId);
+  }
+  return current && http(current.url) ? [...path, current] : [];
+}
 const modifiers = (args) => (args.altKey ? 1 : 0) | (args.ctrlKey ? 2 : 0) | (args.metaKey ? 4 : 0) | (args.shiftKey ? 8 : 0);
 const keys = {
   Enter: [13, "Enter"], Escape: [27, "Escape"], Tab: [9, "Tab"], Backspace: [8, "Backspace"], Delete: [46, "Delete"],
@@ -72,10 +84,10 @@ export class PageController {
     let scope = root, scopeRef = within;
     if (typeof within === "string" && within.startsWith("@")) {
       const route = previous?.get(within.slice(1));
-      if (!route || !docs.some((frame) => frame.frameId === route.frame.frameId && frame.documentId === route.frame.documentId)) {
+      scope = route && framePath(docs, route.frame)[0];
+      if (!scope) {
         throw new Error("Stale snapshot scope; scan the page again");
       }
-      scope = route.frame;
       scopeRef = within.replace(/^@f\d+_/, "@");
     }
     const scanFrame = (frame, options) => this.send(tab.id, frame, "scan", { ...options, framePrefix: frame.frameId ? `f${frame.frameId}_` : "" });
@@ -90,7 +102,7 @@ export class PageController {
       if (result.info.challenge || scanCount >= 24) return;
       for (const child of docs.filter((entry) => entry.parentFrameId === parent.frameId).slice(0, 40)) {
         if (scanCount >= 24) break;
-        if (!http(child.url)) continue;
+        if (!childUrl(child.url)) continue;
         if (challengeFrame(child.url)) { challenge = true; continue; }
         scanCount++;
         const geometry = await this.send(tab.id, child, "geometry").catch(() => null);
@@ -132,29 +144,40 @@ export class PageController {
     const ref = typeof args.target === "string" && args.target.match(/^@((?:f\d+_)?\d+)$/);
     if (!ref) return { frame: await this.main(tab), args };
     const route = this.refs.get(`${tab.id}:${args.clientId || "anonymous"}`)?.get(ref[1]);
-    if (!route || !(await this.documents(tab)).some((frame) => frame.frameId === route.frame.frameId && frame.documentId === route.frame.documentId)) {
+    const frame = route && framePath(await this.documents(tab), route.frame)[0];
+    if (!frame) {
       throw new Error("Stale or foreign frame ref; run viewportSnapshot/observe again");
     }
-    return { frame: route.frame, args: { ...args, target: args.target.replace(/^@f\d+_/, "@") } };
+    return { frame, args: { ...args, target: args.target.replace(/^@f\d+_/, "@") } };
   }
-  async framePosition(tab, frame, point, epoch) {
+  async framePosition(tab, frame, point, epoch, scrollIntoView) {
     if (!frame.frameId) return point;
-    const docs = await this.documents(tab);
-    let current = frame;
-    while (current.frameId) {
-      const parent = docs.find((entry) => entry.frameId === current.parentFrameId);
-      if (!parent || !http(parent.url) || (parent.frameId && challengeFrame(parent.url))) throw new Error("Inaccessible parent frame");
+    const path = framePath(await this.documents(tab), frame);
+    if (!path.length) throw new Error("Inaccessible parent frame");
+    for (let index = 0; index < path.length - 1; index++) {
+      const current = path[index], parent = path[index + 1];
       const [child, ancestor] = await Promise.all([this.send(tab.id, current, "geometry"), this.send(tab.id, parent, "geometry")]);
-      const box = ancestor.frames.find((entry) => entry.index === child.index);
-      if (!box?.visible || box.challenge || box.transformed) throw new Error("Hidden, transformed, or protected frame; use an untrusted DOM action instead");
-      point = { x: point.x + box.x, y: point.y + box.y };
-      if (point.x < 0 || point.y < 0 || point.x >= ancestor.info.w || point.y >= ancestor.info.h ||
-        point.x >= box.left + box.width || point.y >= box.top + box.height) throw new Error("Frame target is clipped; scroll its parent or use a window workspace");
+      let box = ancestor.frames.find((entry) => entry.index === child.index), info = ancestor.info;
+      const checkBox = () => {
+        if (!box?.visible || box.challenge || box.transformed || info.challenge || child.info.challenge) {
+          throw new Error("Hidden, transformed, or protected frame; use an untrusted DOM action instead");
+        }
+      };
+      checkBox();
+      const translate = () => ({ x: point.x + box.x, y: point.y + box.y });
+      const outside = ({ x, y }) => x < 0 || y < 0 || x >= info.w || y >= info.h;
+      if (scrollIntoView !== false && outside(translate())) {
+        ({ box, info } = await this.send(tab.id, parent, "frameScroll", { index: child.index }, epoch));
+        checkBox();
+      }
+      point = translate();
+      if (outside(point) || point.x >= box.left + box.width || point.y >= box.top + box.height) {
+        throw new Error("Frame target is clipped; scroll its parent or use a window workspace");
+      }
       if (!(await this.send(tab.id, parent, "framePoint", { ...point, index: child.index }))) {
         throw new Error("Frame target is covered; no trusted browser input was sent");
       }
       this.check(epoch);
-      current = parent;
     }
     return point;
   }
@@ -218,7 +241,7 @@ export class PageController {
       const geometry = args.target == null && action === "scroll" ? await this.send(tab.id, frame, "info") : null;
       const target = geometry ? { x: geometry.w / 2, y: geometry.h / 2 } : args.target;
       const point = await this.send(tab.id, frame, "point", { ...args, target }, epoch);
-      coordinates = await this.framePosition(tab, frame, point, epoch);
+      coordinates = await this.framePosition(tab, frame, point, epoch, args.scrollIntoView);
     } else await this.send(tab.id, frame, "focus", args, epoch);
     return this.usingDebugger(tab, args, epoch, async (send) => {
       if (action === "click" || action === "hover") {
