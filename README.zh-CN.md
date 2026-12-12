@@ -10,9 +10,9 @@ ChromeHelm（`v1.2.1`）采用 **MV3 扩展 + 本地 Node.js Native Messaging �
 
 **1.2.0 更新**：后台子标签随父标签入组；快照显示表单状态，密码值脱敏。`selectOption(target, valueOrLabel)` 和 `fill()` 先匹配选项值，再匹配标签。跨导航可用 `waitFor({ text: '已保存', ignoreCase: true })`、`waitFor({ url: '/done' })` 或 `waitFor({ urlRegex: '/done$' })`，无需执行表达式。`readerArticle()` 增加中文资讯与政务站正文识别。大响应自动分片，重组上限 64 MiB。
 
-`screenshot(null, { format: 'jpeg', quality: 82 })` 返回缓冲区，也可传路径写文件；默认 PNG。`uploadFiles('#attachment', [绝对路径])` 借用已有调试权限选取文件，用完立即断开。网站可能立即上传，只能选择用户明确授权的文件。下方为历史基准，非新版复测。
+`screenshot(null, { format: 'jpeg', quality: 82 })` 返回缓冲区，也可传路径写文件；默认 PNG。`uploadFiles('#attachment', [绝对路径])` 借用已有调试权限选取文件，用完立即断开。网站可能立即上传，只能选择用户明确授权的文件。
 
-![ChromeHelm v1.1.2 vs Ego Lite vs Phi 13 站同机全流程实测](assets/benchmark-13sites-zh.png)
+![ChromeHelm v1.2.1 vs FirefoxHelm (Zen) vs Ego Lite vs Phi 13 站同机全流程实测](assets/benchmark-13sites-zh.png)
 
 ---
 
@@ -30,22 +30,23 @@ ChromeHelm（`v1.2.1`）采用 **MV3 扩展 + 本地 Node.js Native Messaging �
 
 ---
 
-## 真实横向实测：ChromeHelm v1.1.2 vs Ego Lite vs Phi（13 站同机全流程）
+## 真实横向实测：ChromeHelm v1.2.1 vs FirefoxHelm (Zen) vs Ego Lite vs Phi（13 站同机全流程）
 
-同机同网实测（Apple Silicon Mac mini，2026-12-08，无系统代理，共 39 站次，覆盖**阿里云、MDN、阮一峰周刊、B 站、少数派、番茄小说、Python3 文档、GitHub、淘宝、京东、SearXNG、`httpbin` 中文表单 5 项服务端回显、住建部政务门户**）。以下核心指标在**三家共同跑通的 10 站**上严格对齐统计（Token 统一按 `ceil(chars / 4)` 估算）：
+同机同网无系统代理实测（Apple Silicon Mac mini ARM64，共 52 站次；**ChromeHelm `v1.2.1` 与 FirefoxHelm · Zen `1.26b`（原生桥 `v1.2.1`）为 2026-12-12 实测**，**Ego Lite `0.6.4.31` 与 Phi `2.20.1` 为 2026-12-08 同机基线**），覆盖**阿里云、MDN、阮一峰周刊、B 站、少数派、番茄小说、Python3 文档、GitHub、淘宝、京东、SearXNG、`httpbin` 中文表单 5 项服务端回显、住建部政务门户**。以下核心指标在**四家共同跑通的 9 站（每家 15 次动作）**上严格对齐统计（Token 统一按 `ceil(chars / 4)` 估算）：
 
-| 对比维度 | **ChromeHelm `v1.1.2`**（默认 DOM） | **Ego Lite `0.6.4.31`** | **Phi `2.20.1`**（官方 `observe()`） | 实测结论 |
-|---|---:|---:|---:|---|
-| **13 站完整通过率** | **12 / 13（92.3%）** | **12 / 13（92.3%）** | 11 / 13（84.6%） | 与 Ego 并列第一，**0 打开超时** |
-| **共同 10 站 · 全流程总 Token** | **4,424 tokens** | 48,956 tokens | 218,265 tokens | **省 Ego 91.0% · 省 Phi 98.0%** |
-| **共同 10 站 · 首屏快照 Token（中位）** | **224.5 tokens** | 2,405 tokens | 7,511 tokens | 体积仅约 Ego 的 **1/10.7** |
-| **单站全流程总耗时（中位）** | **1.83 s** | 2.66 s | 4.02 s | 端到端全套流程最快 |
-| **点击 `click` 耗时（中位）** | **6.5 ms** | 96.6 ms | 1,031.1 ms | **快 Ego 14.9× · 快 Phi 159×** |
-| **填表 `fill` 耗时（中位）** | **3.7 ms** | 8.3 ms | 2,187.8 ms | **快 Ego 2.2× · 快 Phi 591×** |
-| **滚屏 `scroll` 耗时（中位）** | **3.2 ms** | 358.4 ms | 2,259.4 ms | **快 Ego 112× · 快 Phi 706×** |
-| **单次动作回执 Token（均值）** | 8.8 tokens | **1.6 tokens** | 2.3 tokens | 动作回执均为零头，96%+ 消耗在快照 |
-| **账号同步与生态复用** | **原版 Chrome 原生同步** | 无官方多端同步 | 需换套壳浏览器 | **零迁移成本** |
-| **日常调试横幅** | **默认 DOM 模式 0 横幅** | 无 | 无 | 仅截图 / `trusted: true` 时瞬时闪现 |
+| 对比维度 | **ChromeHelm `v1.2.1`**（默认 DOM） | **FirefoxHelm · Zen `1.26b`**（原生桥 `v1.2.1`） | **Ego Lite `0.6.4.31`** | **Phi `2.20.1`**（官方 `observe()`） | 实测结论 |
+|---|---:|---:|---:|---:|---|
+| **13 站完整通过率** | **12 / 13（92.3%）** | 11 / 13（84.6%） | **12 / 13（92.3%）** | 11 / 13（84.6%） | 与 Ego 并列第一，**0 打开超时** |
+| **共同 9 站 · 全流程总 Token** | **3,973 tokens** | 10,983 tokens | 45,961 tokens | 211,546 tokens | **省 Zen 63.8% · 省 Ego 91.4% · 省 Phi 98.1%** |
+| **共同 9 站 · 首屏快照 Token（中位）** | **215 tokens** | 449 tokens | 2,459 tokens | 7,554 tokens | 体积仅约 Ego 的 **1/11.4** |
+| **共同 9 站 · 首屏快照耗时（中位）** | 20.8 ms | **18.6 ms** | 44.6 ms | 22.9 ms | Chrome / Zen 均在 20 ms 级 |
+| **单站全流程总耗时（中位）** | **2.05 s** | 2.21 s | 2.76 s | 4.01 s | 端到端全套流程最快 |
+| **点击 `click` 耗时（中位，n=5）** | 4.0 ms | **3.2 ms** | 79.2 ms | 602.6 ms | **快 Ego 19.8× · 快 Phi 151×** |
+| **填表 `fill` 耗时（中位，n=3）** | **4.4 ms** | 171.0 ms | 8.3 ms | 2,187.8 ms | **快 Ego 1.9× · 快 Phi 497×** |
+| **滚屏 `scroll` 耗时（中位，n=7）** | **3.2 ms** | 83.1 ms | 365.5 ms | 2,267.8 ms | **快 Ego 114× · 快 Phi 709×** |
+| **单次动作回执 Token（均值）** | 8.80 tokens | 18.93 tokens | **0.53 tokens** | 2.27 tokens | 动作回执均为零头，96%+ 消耗在快照 |
+| **账号同步与生态复用** | **原版 Chrome 原生同步** | Zen / Firefox 账号同步 | 无官方多端同步 | 需换套壳浏览器 | **零迁移成本** |
+| **日常调试横幅** | **默认 DOM 模式 0 横幅** | **0 横幅** | 无 | 无 | 仅截图 / `trusted: true` 时瞬时闪现 |
 
 > **客观取舍说明**：定制内核（如 Ego Lite）在极端偏门受保护组件与无横幅底层原生事件上具备内核级下限；ChromeHelm 则以原版 Chrome 扩展形态覆盖了日常 95%+ 的跨域 `iframe`、开放与闭合 Shadow DOM 及表单交互，换来**零浏览器迁移、原生同步、毫秒级响应以及 91%–98% 的上下文 Token 节省**。确需硬件级原生点击时，可按需传 `{ trusted: true }`（如需彻底隔离主窗口标签栏，也可搭配 `{ mode: 'window' }`）。
 

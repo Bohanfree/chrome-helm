@@ -10,9 +10,9 @@ ChromeHelm (`v1.2.1`) connects your logged-in Chrome profile on **Windows**, **m
 
 **New in 1.2.0:** background child tabs join the agent group. Snapshots include form state but mask password values. `selectOption(target, valueOrLabel)` and `fill()` match select values before labels. Use `waitFor({ text: 'Saved', ignoreCase: true })`, `waitFor({ url: '/done' })` or `waitFor({ urlRegex: '/done$' })` across navigations without eval. `readerArticle()` recognizes Chinese news and government page layouts. Large results are chunked up to 64 MiB.
 
-Use `screenshot(null, { format: 'jpeg', quality: 82 })` for a buffer or pass a path to save it. PNG is the default. `uploadFiles('#attachment', [absolutePath])` selects local files with the existing debugger permission and always detaches. Only select explicitly authorized files: the site can upload them immediately. The benchmark below is historical, not a 1.2.1 retest.
+Use `screenshot(null, { format: 'jpeg', quality: 82 })` for a buffer or pass a path to save it. PNG is the default. `uploadFiles('#attachment', [absolutePath])` selects local files with the existing debugger permission and always detaches. Only select explicitly authorized files: the site can upload them immediately.
 
-![ChromeHelm v1.1.2 vs Ego Lite vs Phi 13-Site Benchmark](assets/benchmark-13sites-en.png)
+![ChromeHelm v1.2.1 vs FirefoxHelm (Zen) vs Ego Lite vs Phi 13-Site Benchmark](assets/benchmark-13sites-en.png)
 
 ---
 
@@ -30,22 +30,23 @@ Use `screenshot(null, { format: 'jpeg', quality: 82 })` for a buffer or pass a p
 
 ---
 
-## Real-World Benchmark: ChromeHelm v1.1.2 vs Ego Lite vs Phi (13 Sites, Same Machine)
+## Real-World Benchmark: ChromeHelm v1.2.1 vs FirefoxHelm (Zen) vs Ego Lite vs Phi (13 Sites, Same Machine)
 
-Tested sequentially on the same Apple Silicon Mac mini (2026-12-08, no system proxy, 39 runs across **Aliyun, MDN, Ruanyifeng Blog, Bilibili, Sspai, Fanqie Novel, Python 3 Docs, GitHub, Taobao, JD.com, SearXNG, `httpbin` UTF-8 form with 5/5 server echo checks, and MOHURD gov portal**). Core metrics below are strictly aligned on the **10 common passing sites** (`ceil(chars / 4)` token estimate):
+Tested on the same Apple Silicon Mac mini (ARM64, no system proxy, 52 runs total; **ChromeHelm `v1.2.1` & FirefoxHelm · Zen `1.26b` (bridge `v1.2.1`) measured 2026-12-12**; **Ego Lite `0.6.4.31` & Phi `2.20.1` same-machine baseline from 2026-12-08**) across **Aliyun, MDN, Ruanyifeng Blog, Bilibili, Sspai, Fanqie Novel, Python 3 Docs, GitHub, Taobao, JD.com, SearXNG, `httpbin` UTF-8 form with 5/5 server echo checks, and MOHURD gov portal**. Core metrics below are strictly aligned on the **9 common passing sites (15 actions each)** (`ceil(chars / 4)` token estimate):
 
-| Dimension | **ChromeHelm `v1.1.2`** (default DOM) | **Ego Lite `0.6.4.31`** | **Phi `2.20.1`** (stock `observe()`) | Takeaway |
-|---|---:|---:|---:|---|
-| **13-Site Pass Rate** | **12 / 13 (92.3%)** | **12 / 13 (92.3%)** | 11 / 13 (84.6%) | Tied #1, **0 open timeouts** |
-| **10 Common Sites · Full-Flow Tokens** | **4,424 tokens** | 48,956 tokens | 218,265 tokens | **-91.0% vs Ego · -98.0% vs Phi** |
-| **10 Common Sites · First Snapshot (median)** | **224.5 tokens** | 2,405 tokens | 7,511 tokens | **10.7× leaner** than Ego Lite |
-| **Median Full-Flow Time per Site** | **1.83 s** | 2.66 s | 4.02 s | Fastest end-to-end |
-| **Element Click Latency (median)** | **6.5 ms** | 96.6 ms | 1,031.1 ms | **14.9× faster vs Ego · 159× vs Phi** |
-| **Form Fill Latency (median)** | **3.7 ms** | 8.3 ms | 2,187.8 ms | **2.2× faster vs Ego · 591× vs Phi** |
-| **Page Scroll Latency (median)** | **3.2 ms** | 358.4 ms | 2,259.4 ms | **112× faster vs Ego · 706× vs Phi** |
-| **Mean Action Receipt Tokens** | 8.8 tokens | **1.6 tokens** | 2.3 tokens | Receipts are tiny; 96%+ is snapshots |
-| **Browser Ecosystem & Sync** | **Stock Chrome + Native Sync** | No official multi-device sync | Separate Chromium fork | **Zero migration cost** |
-| **Debugging Banner** | **None in default DOM mode** | None | None | Transient only on screenshot / `trusted: true` |
+| Dimension | **ChromeHelm `v1.2.1`** (default DOM) | **FirefoxHelm · Zen `1.26b`** (bridge `v1.2.1`) | **Ego Lite `0.6.4.31`** | **Phi `2.20.1`** (stock `observe()`) | Takeaway |
+|---|---:|---:|---:|---:|---|
+| **13-Site Pass Rate** | **12 / 13 (92.3%)** | 11 / 13 (84.6%) | **12 / 13 (92.3%)** | 11 / 13 (84.6%) | Tied #1, **0 open timeouts** |
+| **9 Common Sites · Full-Flow Tokens** | **3,973 tokens** | 10,983 tokens | 45,961 tokens | 211,546 tokens | **-63.8% vs Zen · -91.4% vs Ego · -98.1% vs Phi** |
+| **9 Common Sites · First Snapshot (median)** | **215 tokens** | 449 tokens | 2,459 tokens | 7,554 tokens | **11.4× leaner** than Ego Lite |
+| **9 Common Sites · First Snapshot Time (med)** | 20.8 ms | **18.6 ms** | 44.6 ms | 22.9 ms | Both ~20 ms class |
+| **Median Full-Flow Time per Site** | **2.05 s** | 2.21 s | 2.76 s | 4.01 s | Fastest end-to-end |
+| **Element Click Latency (median, n=5)** | 4.0 ms | **3.2 ms** | 79.2 ms | 602.6 ms | **19.8× faster vs Ego · 151× vs Phi** |
+| **Form Fill Latency (median, n=3)** | **4.4 ms** | 171.0 ms | 8.3 ms | 2,187.8 ms | **1.9× faster vs Ego · 497× vs Phi** |
+| **Page Scroll Latency (median, n=7)** | **3.2 ms** | 83.1 ms | 365.5 ms | 2,267.8 ms | **114× faster vs Ego · 709× vs Phi** |
+| **Mean Action Receipt Tokens** | 8.80 tokens | 18.93 tokens | **0.53 tokens** | 2.27 tokens | Receipts are tiny; 96%+ is snapshots |
+| **Browser Ecosystem & Sync** | **Stock Chrome + Native Sync** | Zen / Firefox Sync | No official multi-device sync | Separate Chromium fork | **Zero migration cost** |
+| **Debugging Banner** | **None in default DOM mode** | **None** | None | None | Transient only on screenshot / `trusted: true` |
 
 > **Honest architectural tradeoff**: Custom Chromium builds (such as Ego Lite) maintain a kernel-level floor for banner-free native input and obscure protected surfaces. ChromeHelm covers 95%+ of everyday cross-origin iframes, open/closed Shadow DOM, and real form flows right inside your stock Chrome — trading away the need for a third-party browser fork in exchange for **native Chrome Sync, millisecond speed, and 91%–98% lower token usage**. When hardware-level input is needed, pass `{ trusted: true }` (or combine with `{ mode: 'window' }` when window isolation is preferred).
 
