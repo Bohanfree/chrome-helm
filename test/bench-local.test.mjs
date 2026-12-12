@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { HOST_NAME } from "../extension/shared.mjs";
 import { estimateTokens, parseBenchRefs, runLocalBenchmark, startBenchServer } from "../tools/bench-local.mjs";
 import { isolatedTemp } from "../tools/probe-native.mjs";
@@ -14,7 +14,28 @@ const uninstallLinux = fileURLToPath(new URL("../uninstall_linux.mjs", import.me
 const verifyInstalled = fileURLToPath(new URL("../tools/verify-installed.mjs", import.meta.url));
 
 async function runNode(script, args, env) {
-  const child = spawn(process.execPath, [script, ...args], { env, windowsHide: true });
+  const mockRegistry = `
+    import childProcess from 'node:child_process';
+    import { syncBuiltinESMExports } from 'node:module';
+    import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+    import { homedir } from 'node:os';
+    import { join } from 'node:path';
+    if (homedir() !== process.env.TEST_HOME) throw Error('Unexpected HOME');
+    const file = join(homedir(), 'test-registry.json');
+    childProcess.spawnSync = (command, [action, key, ...params]) => {
+      if (command !== 'reg.exe') throw Error('Unexpected subprocess');
+      const data = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+      if (action === 'query') return {status: data[key] ? 0 : 1, stdout: data[key] ? 'REG_SZ ' + data[key] : ''};
+      if (action === 'add') data[key] = params[params.indexOf('/d') + 1];
+      else if (action === 'delete') delete data[key];
+      else throw Error('Unexpected operation');
+      writeFileSync(file, JSON.stringify(data));
+      return {status: 0};
+    };
+    syncBuiltinESMExports();
+    await import(${JSON.stringify(pathToFileURL(script).href)});`;
+  const command = process.platform === "win32" ? ["--input-type=module", "--eval", mockRegistry, script, ...args] : [script, ...args];
+  const child = spawn(process.execPath, command, { env, windowsHide: true });
   let stdout = "", stderr = "";
   child.stdout.setEncoding("utf8").on("data", (d) => { stdout += d; });
   child.stderr.setEncoding("utf8").on("data", (d) => { stderr += d; });
@@ -22,7 +43,21 @@ async function runNode(script, args, env) {
   return { exit, stdout, stderr };
 }
 
-test("Linux install, verify-installed, and clean uninstall round-trip in isolated HOME", { skip: process.platform !== "linux" ? "Linux-only test" : false, timeout: 15_000 }, async (t) => {
+test("platform install, verify-installed and clean uninstall in isolated HOME (registry mocked)", { timeout: 45_000 }, async (t) => {
+  if (process.platform !== "linux") {
+    const temp = isolatedTemp("chrome-helm-install-");
+    t.after(temp.cleanup);
+    const env = { ...process.env, TEST_HOME: temp.directory, USERPROFILE: temp.directory, HOME: temp.directory };
+    const platform = process.platform === "win32" ? "win" : "mac";
+    const installed = join(temp.directory, ".chrome-agent-bridge", "extension", "manifest.json");
+    for (const script of [installLinux.replace("_linux.mjs", `_${platform}.mjs`), verifyInstalled, uninstallLinux.replace("_linux.mjs", `_${platform}.mjs`)]) {
+      const result = await runNode(script, [], env);
+      assert.equal(result.exit, 0, result.stderr);
+      assert.equal(existsSync(installed), !script.includes("uninstall_"));
+    }
+    if (platform === "win") assert.deepEqual(JSON.parse(readFileSync(join(temp.directory, "test-registry.json"), "utf8")), {});
+    return;
+  }
   for (const [args, browser] of [[[], "google-chrome"], [["--chromium"], "chromium"]]) {
     const temp = isolatedTemp(`chrome-helm-linux-${browser}-`);
     t.after(temp.cleanup);
@@ -88,8 +123,8 @@ test("offline benchmark server, ref parser, and end-to-end runner produce verifi
   let nextTabId = 200;
 
   const mockBridge = {
-    async health() { return { ok: true, bridgeVersion: "1.1.2", port: 19333 }; },
-    async status() { return { bridgeVersion: "1.1.2", ownership: "agent" }; },
+    async health() { return { ok: true, bridgeVersion: "1.2.0", port: 19333 }; },
+    async status() { return { bridgeVersion: "1.2.0", ownership: "agent" }; },
     async listTabs() { return { selectedTabId: 100, tabs: [...activeTabs] }; },
     async enterWorkspace(name, opts) { return { workspaceId: `agent-${name}`, mode: opts.mode }; },
     async openTab(url) {

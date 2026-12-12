@@ -107,6 +107,20 @@ export class Controller {
         parent.tabs.push(tab.id);
         await this.save();
       }
+      if (parent.mode !== "group" || tab.pinned) return;
+      try {
+        const current = await this.tab(tab.id);
+        if (current.pinned) return;
+        if (current.windowId !== parent.windowId) {
+          const window = await this.api.windows.get(current.windowId);
+          if (window.type !== "normal" || window.incognito) return;
+          await this.agentGroup({ ...parent, groupId: null }, current);
+        } else await this.agentGroup(parent, current);
+      } catch (error) {
+        if (!missingTab(error)) throw error;
+        this.workspaces.forget(tab.id);
+      }
+      await this.save();
     });
   }
   async onTabReplaced(added, removed) {
@@ -185,7 +199,9 @@ export class Controller {
     if (item.groupId != null) existing = await this.api.tabs.query({ groupId: item.groupId });
     const reusable = existing.some((entry) => entry.id !== tab.id && item.tabs.includes(entry.id) && entry.windowId === tab.windowId);
     this.guard();
-    if (reusable) await this.api.tabs.group({ tabIds: [tab.id], groupId: item.groupId });
+    if (reusable && tab.groupId === item.groupId) {
+      if (tab.active) return;
+    } else if (reusable) await this.api.tabs.group({ tabIds: [tab.id], groupId: item.groupId });
     else item.groupId = await this.api.tabs.group({ tabIds: [tab.id], createProperties: { windowId: tab.windowId } });
     this.guard();
     if (!reusable) await this.api.tabGroups.update(item.groupId, { title: `🤖 ${item.name}`, color: "blue", collapsed: !tab.active });
@@ -195,7 +211,7 @@ export class Controller {
   }
   async open(args, client) {
     const url = safeUrl(args.url === undefined ? "about:blank" : args.url);
-    const mode = args.mode ?? "window";
+    const mode = args.mode ?? "group";
     if (!["group", "window"].includes(mode)) throw new Error("mode must be group or window");
     const item = args.workspaceId ? this.resolve(args.workspaceId) : this.workspaces.enter("Agent", mode, client);
     if (args.mode && item.mode !== mode) throw new Error("mode must match the selected workspace");
@@ -218,7 +234,10 @@ export class Controller {
     item.tabs.push(tab.id);
     this.select(client, tab.id);
     await this.save();
-    if (item.mode === "group") await this.agentGroup(item, tab);
+    if (item.mode === "group") {
+      await this.agentGroup(item, tab);
+      await this.save();
+    }
     if (args.active === true) {
       this.guard();
       await this.api.windows.update(tab.windowId, { focused: true });
@@ -439,7 +458,7 @@ export class Controller {
     const current = this.workspaces.find(args.leaseWorkspaceId);
     if (client && this.workspaces.renew(current, client)) await this.save();
     if (method === "status") return { bridgeVersion: VERSION, ownership: this.state.owner, tabId: args.tabId ?? (client ? this.getSelection(client) : null),
-      defaultMode: "window", leaseTtlMs: LEASE_MS };
+      defaultMode: "group", leaseTtlMs: LEASE_MS };
     if (method === "workspace.list") return { workspaces: this.state.workspaces.map((item) => this.view(item)) };
     if (method === "tab.list") return this.listTabs(args, client);
     if (method === "folder.list") return this.groups(method, args);
@@ -474,7 +493,7 @@ export class Controller {
     const client = args.clientId;
     switch (method) {
       case "workspace.enter": {
-        const mode = args.mode ?? "window";
+        const mode = args.mode ?? "group";
         if (!["group", "window"].includes(mode)) throw new Error("mode must be group or window");
         const item = this.workspaces.enter(nameOf(args.name), mode, this.client(args), { create: args.create !== false, keep: args.ephemeral === false || args.autoClose === false });
         await this.save();

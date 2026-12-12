@@ -77,6 +77,35 @@ queueMicrotask(() => {
       assert(snapshot.elements.some(item => item.tag === 'input' && item.name === name), name);
     }
     assert(!named('hidden input value'), 'text input value stays out of names');
+    const form = document.createElement('section');
+    form.id = 'controls';
+    form.innerHTML = '<input type="password" value="secret-never-show"><input type="checkbox" checked><textarea readonly>中文   输入</textarea><select id="city"><option value="1">广州</option><option value="2">深  圳</option></select><button id="spa" aria-expanded="false">展开</button><div id="editor" contenteditable></div><div hidden>不可见文字</div>';
+    document.body.append(form);
+    const state = dom.scan({ within: '#controls', viewportOnly: false });
+    assert(!JSON.stringify(state).includes('secret-never-show') && state.text.includes('[password]'), 'masked password');
+    assert(state.text.includes('[checked]') && state.text.includes('[readonly]') && state.text.includes('[val="中文 输入"]') && state.text.includes('[selected="广州"]') && state.text.includes('[collapsed]'), 'state markers');
+    assert(state.elements.some(item => item.expanded === false) && state.elements.some(item => item.checked) && state.elements.some(item => item.selectedText === '广州'), 'structured state');
+    assert(dom.hasText({ text: 'closed ARTICLE', ignoreCase: true }) && !dom.hasText({ text: '不可见文字' }), 'visible shadow text');
+    const events = [];
+    const spa = document.querySelector('#spa');
+    for (const type of ['pointerdown','mousedown','pointerup','mouseup','click']) spa.addEventListener(type, event => events.push(event.type));
+    dom.interact('click', { target: '#spa' });
+    assert(events.join() === 'pointerdown,mousedown,pointerup,mouseup,click', 'SPA pointer order');
+    dom.interact('selectOption', { target: '#city', value: '深 圳' });
+    assert(document.querySelector('#city').value === '2', 'option by label');
+    dom.interact('fill', { target: '#city', value: '1' });
+    let rejected = false;
+    try { dom.interact('fill', { target: '#city', value: 'missing' }); } catch { rejected = true; }
+    assert(rejected && document.querySelector('#city').value === '1', 'unmatched option preserved');
+    const changes = [];
+    for (const type of ['beforeinput','input','change']) document.querySelector('#editor').addEventListener(type, event => changes.push(event.type + ':' + (event.data || '')));
+    dom.interact('fill', { target: '#editor', value: '中文' });
+    assert(changes.join() === 'beforeinput:中文,input:中文,change:', 'contenteditable InputEvent');
+    form.innerHTML = '<div class="TRS_Editor"><div role="navigation">导航</div><p>政务正文示例</p></div>';
+    const mainNode = document.querySelector('main');
+    mainNode.replaceWith(form);
+    assert(dom.readerArticle().text === '政务正文示例', 'Chinese article and role exclusions');
+    form.replaceWith(mainNode);
     const closedButton = closedRoot.querySelector('#closed-button');
     assert(!closedHost.shadowRoot && named('Closed button') && dom.resolve('#closed-button') === closedButton, 'closed scan and selector');
     const buttonRect = closedButton.getBoundingClientRect();

@@ -47,7 +47,7 @@ export class FrameDecoder {
   }
 }
 
-export function nativePeer(output) {
+export function nativePeer(output, { timeoutMs = 50_000, maxResultBytes = MAX_INCOMING } = {}) {
   const pending = new Map();
   let nextId = 0;
   let closed = false;
@@ -55,9 +55,23 @@ export function nativePeer(output) {
   return {
     receive(message) {
       if (message?.kind === "ping") send({ kind: "pong" });
-      if (message?.kind !== "result") return;
+      if (message?.kind !== "result" && message?.kind !== "result_part") return;
       const item = pending.get(message.id);
       if (!item) return;
+      if (message.kind === "result_part") {
+        try {
+          if (typeof message.part !== "string" || !message.part || typeof message.end !== "boolean") throw new Error();
+          item.size += Buffer.byteLength(message.part);
+          if (item.size > maxResultBytes || item.parts.length >= 4096) throw new Error();
+          item.parts.push(message.part);
+          if (!message.end) return;
+          const result = JSON.parse(item.parts.join(""));
+          if (result?.kind !== "result" || result.id !== message.id || typeof result.ok !== "boolean") throw new Error();
+          message = result;
+        } catch {
+          message = { id: message.id, ok: false, error: "Invalid or oversized native result parts" };
+        }
+      }
       clearTimeout(item.timer);
       pending.delete(message.id);
       item.resolve(message.ok === true
@@ -71,8 +85,8 @@ export function nativePeer(output) {
         const timer = setTimeout(() => {
           pending.delete(id);
           reject(new Error("Chrome Native Messaging response timed out"));
-        }, 50_000);
-        pending.set(id, { resolve, timer });
+        }, timeoutMs);
+        pending.set(id, { resolve, timer, size: 0, parts: [] });
         try {
           const json = JSON.stringify({ method, params });
           for (let offset = 0; offset < json.length; offset += 120_000) {

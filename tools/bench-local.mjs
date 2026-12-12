@@ -195,7 +195,7 @@ export function parseBenchRefs(snapshotText) {
   };
 }
 
-export async function runLocalBenchmark(bridge = defaultBridge, { rounds = 3, mode = "window" } = {}) {
+export async function runLocalBenchmark(bridge = defaultBridge, { rounds = 3, mode = "group" } = {}) {
   if (!["window", "group"].includes(mode)) throw new Error(`Invalid mode "${mode}"; use "window" or "group"`);
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 20) throw new Error("rounds must be an integer between 1 and 20");
 
@@ -362,7 +362,7 @@ export async function runLocalBenchmark(bridge = defaultBridge, { rounds = 3, mo
 }
 
 function parseCliArgs(argv) {
-  const options = { rounds: 3, mode: "window", json: false };
+  const options = { rounds: 3, mode: "group", json: false };
   for (const arg of argv) {
     if (arg === "--json") options.json = true;
     else if (arg.startsWith("--mode=")) options.mode = arg.slice("--mode=".length);

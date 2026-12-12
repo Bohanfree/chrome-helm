@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import { FrameDecoder, encodeFrame } from "../host/native.mjs";
-import { VERSION } from "../extension/shared.mjs";
+import { VERSION, postResult } from "../extension/shared.mjs";
 
 export function isolatedTemp(prefix) {
   const parent = realpathSync(tmpdir());
@@ -43,7 +43,8 @@ export async function probeNative(launcher) {
       if (!message.end) return;
       const request = JSON.parse(assembled.join(""));
       assembled = [];
-      child.stdin.write(encodeFrame({ kind: "result", id: message.id, ok: true, result: { method: request.method, chars: request.params.text?.length || 0 } }));
+      postResult({ postMessage: (part) => child.stdin.write(encodeFrame(part)) },
+        { kind: "result", id: message.id, ok: true, result: { method: request.method, text: request.params.text } });
     }
   });
   child.stdout.on("data", (chunk) => { try { decoder.push(chunk); } catch { ready.reject(new Error("Host stdout was not a valid Native Messaging stream")); } });
@@ -63,11 +64,12 @@ export async function probeNative(launcher) {
     const text = "跨机🧪".repeat(170_001);
     const result = await fetch(`${root}/rpc`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(5000), body: JSON.stringify({ method: "status", params: { text } }) });
-    assert.deepEqual(await result.json(), { ok: true, result: { method: "status", chars: text.length } });
+    const reply = await result.json();
+    assert.equal(reply.ok && reply.result.method === "status" && reply.result.text === text, true, "Native Unicode round trip failed");
     child.stdin.end();
     const exitResult = await Promise.race([
       exit,
-      new Promise((_, reject) => setTimeout(() => reject(new Error("Native Host did not exit after stdin EOF")), 5000))
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Native Host did not exit after stdin EOF")), 5000).unref())
     ]);
     assert.deepEqual(exitResult, [0, null]);
     decoder.end();

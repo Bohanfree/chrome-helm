@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOST_NAME } from "./extension/shared.mjs";
+import { browserNames, browserTarget } from "./install-checks.mjs";
 import { chromeManifest, extensionPlan, macNativeManifestDir, runtimePlanMac, safePath, skillPlan, skillTargets, uninstallFiles } from "./install-checks.mjs";
 
 try {
@@ -12,7 +13,8 @@ try {
   const root = safePath(home, ".chrome-agent-bridge");
   const app = safePath(root, "app");
   const extLocal = safePath(root, "extension");
-  const manifestDir = macNativeManifestDir(home);
+  const browser = browserTarget();
+  const manifestDir = macNativeManifestDir(home, browser);
   const manifestName = `${HOST_NAME}.json`;
   const manifestPath = safePath(manifestDir, manifestName);
   const launcherPath = join(app, "host", "host.sh");
@@ -25,6 +27,11 @@ try {
     }
   }
 
+  if (browserNames.some((other) => other !== browser && existsSync(join(macNativeManifestDir(home, other), manifestName)))) {
+    if (existsSync(manifestPath)) unlinkSync(manifestPath);
+    console.log("Shared runtime retained for another browser");
+    process.exit(0);
+  }
   const credentials = safePath(root, "bridge.json");
   let pid;
   try { pid = JSON.parse(readFileSync(credentials, "utf8")).pid; } catch {}

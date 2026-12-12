@@ -2,9 +2,13 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**Let AI take the helm of your everyday Google Chrome — fast, 90%+ leaner on tokens, and silently isolated in an unfocused background window, without `--remote-debugging-port`, without binary patches, and without switching to a third-party browser fork.**
+**Let AI take the helm of your everyday Google Chrome — fast, 90%+ leaner on tokens, and silently running in a collapsed tab group (or an unfocused background window), without `--remote-debugging-port`, without binary patches, and without switching to a third-party browser fork.**
 
-ChromeHelm (`v1.1.2`) connects AI agents directly to your logged-in Chrome profile on **Windows**, **macOS**, and **Linux** via a **Manifest V3 extension + local Node.js Native Messaging Host + cross-agent `chrome-browser` Skill**. Daily reading, clicking, filling, and scrolling run through a lightweight DOM path (**zero top debugging banner**), attaching `chrome.debugger` only on demand for screenshots or `{ trusted: true }` native input and detaching immediately afterward.
+ChromeHelm (`v1.2.0`) connects your logged-in Chrome profile on **Windows**, **macOS**, and **Linux** to a Manifest V3 extension, a local Node.js Native Messaging Host and the `chrome-browser` Skill. Ordinary DOM actions do not attach a debugger. Screenshots, file selection and explicit trusted actions can display a temporary debugging banner.
+
+**New in 1.2.0:** background child tabs join the agent group. Snapshots include form state but mask password values. `selectOption(target, valueOrLabel)` and `fill()` match select values before labels. Use `waitFor({ text: 'Saved', ignoreCase: true })`, `waitFor({ url: '/done' })` or `waitFor({ urlRegex: '/done$' })` across navigations without eval. `readerArticle()` recognizes Chinese news and government page layouts. Large results are chunked up to 64 MiB.
+
+Use `screenshot(null, { format: 'jpeg', quality: 82 })` for a buffer or pass a path to save it. PNG is the default. `uploadFiles('#attachment', [absolutePath])` selects local files with the existing debugger permission and always detaches. Only select explicitly authorized files: the site can upload them immediately. The benchmark below is historical, not a 1.2.0 retest.
 
 ![ChromeHelm v1.1.2 vs Ego Lite vs Phi 13-Site Benchmark](assets/benchmark-13sites-en.png)
 
@@ -15,12 +19,12 @@ ChromeHelm (`v1.1.2`) connects AI agents directly to your logged-in Chrome profi
 | Capability | What You Get in Practice |
 |---|---|
 | **Zero-Migration Stock Chrome** | Directly inherits your existing logins, cookies, extensions, proxy config, and native Chrome Sync. Zero cookie copying, zero binary patching, and **survives Chrome auto-updates**. |
-| **Silent Isolated Background Window** | Opens an unfocused `1280×800` background window in the same profile by default (`mode: 'window'`), keeping your main tab bar 100% uncluttered. Automatically tracks `target="_blank"` child tabs (`openerTabId`) and closes temporary tabs/windows on exit without ever touching your own tabs. (Optional `{ mode: 'group' }` collapsed tab-group mode also supported.) |
+| **Silent Background Tab Group** | Opens temporary pages in a collapsed `🤖 Agent` tab group (`active: false`) in your current window by default (`mode: 'group'`), without stealing focus. Automatically tracks `target="_blank"` child tabs (`openerTabId`) and closes temporary tabs on exit without ever touching your own tabs. (Optional `{ mode: 'window' }` separate unfocused `1280×800` background window also supported.) |
 | **Ultra-Low-Token Deep DOM Reading** | `viewportSnapshot()` scans the visible viewport—piercing **open & closed page Shadow DOM** as well as cross-origin, `about:blank`, and `about:srcdoc` child frames beneath HTTP(S)—emitting compact `@f17_5` refs; `readerArticle()` extracts clean article text. |
 | **Millisecond Banner-Free Actions + Smart Load Settle** | Default DOM `click`, `fill`, and `scroll` run in **3–7 ms** without attaching `chrome.debugger` (**no yellow debugging banner**). Default `waitUntil: 'auto'` settles shortly after `interactive` so heavy e-commerce and portal pages don't stall on slow trackers/ads. |
 | **On-Demand Screenshot & Native Input** | Supports `screenshot()` and `{ trusted: true }` hardware-level input (auto-scrolling off-screen ancestor iframes into view), detaching the debugger immediately after the call. |
 | **Tamper-Resistant Human Takeover** | Closed Shadow DOM bottom-right capsule (`👤 你正在接管` / `交还 Agent`). On login or verification walls, RPC can lock control to the user — **never unlock itself**; only your real click returns control to the Agent. |
-| **One-Command Multi-Agent Skill** | Installer syncs the `chrome-browser` Skill (`runner.mjs` batched execution + 56 helpers) to `.agents`, `.codex`, `.claude`, `.pi/agent`, and `.gemini/antigravity`. |
+| **One-Command Multi-Agent Skill** | Installer syncs the `chrome-browser` Skill (`runner.mjs` batched execution + 61 helpers) to `.agents`, `.codex`, `.claude`, `.pi/agent`, and `.gemini/antigravity`. |
 
 ---
 
@@ -41,7 +45,7 @@ Tested sequentially on the same Apple Silicon Mac mini (2026-12-08, no system pr
 | **Browser Ecosystem & Sync** | **Stock Chrome + Native Sync** | No official multi-device sync | Separate Chromium fork | **Zero migration cost** |
 | **Debugging Banner** | **None in default DOM mode** | None | None | Transient only on screenshot / `trusted: true` |
 
-> **Honest architectural tradeoff**: Custom Chromium builds (such as Ego Lite) maintain a kernel-level floor for banner-free native input and obscure protected surfaces. ChromeHelm covers 95%+ of everyday cross-origin iframes, open/closed Shadow DOM, and real form flows right inside your stock Chrome — trading away the need for a third-party browser fork in exchange for **native Chrome Sync, millisecond speed, and 91%–98% lower token usage**. When hardware-level input is needed, pass `{ trusted: true }` in `{ mode: 'window' }`.
+> **Honest architectural tradeoff**: Custom Chromium builds (such as Ego Lite) maintain a kernel-level floor for banner-free native input and obscure protected surfaces. ChromeHelm covers 95%+ of everyday cross-origin iframes, open/closed Shadow DOM, and real form flows right inside your stock Chrome — trading away the need for a third-party browser fork in exchange for **native Chrome Sync, millisecond speed, and 91%–98% lower token usage**. When hardware-level input is needed, pass `{ trusted: true }` (or combine with `{ mode: 'window' }` when window isolation is preferred).
 
 ### Reproduce on Your Own Machine (Offline End-to-End Task Benchmark)
 
@@ -49,8 +53,8 @@ Verify total task tokens, per-step latency, zero focus theft, and zero leftover 
 
 ```bash
 npm run bench
-# Optional: test collapsed tab-group mode, custom rounds, or machine-readable JSON
-node tools/bench-local.mjs --mode=group --rounds=3 --json
+# Optional: test isolated background window mode, custom rounds, or machine-readable JSON
+node tools/bench-local.mjs --mode=window --rounds=3 --json
 ```
 
 It spins up a temporary loopback (`127.0.0.1`) form server with standard page chrome (header, sidebar, footer), discovers controls dynamically via `viewportSnapshot()`, fills UTF-8 fields, scrolls, submits, verifies the server-side POST echo with a second snapshot, and reports total task tokens + cleanup checks.
@@ -88,7 +92,9 @@ node install_linux.mjs          # Google Chrome (~/.config/google-chrome/NativeM
 # node install_linux.mjs --chromium  # Optional: Chromium (~/.config/chromium/NativeMessagingHosts)
 ```
 
-- **Windows**: Installs the Native Host to `%USERPROFILE%\.chrome-agent-bridge\app`, writes `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bohan.chrome_agent_bridge`, and installs the `chrome-browser` Skill to 5 agent directories.
+Use `--browser=chrome|chromium|edge|brave` on the installer, verifier and uninstaller (default `chrome`; Linux `--chromium` remains supported). Only the browser registration changes. Use one active profile across these targets. The paths below show Chrome defaults.
+
+- **Windows**: Installs the host and local extension to `%USERPROFILE%\.chrome-agent-bridge\{app,extension}`, writes `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bohan.chrome_agent_bridge`, and installs the `chrome-browser` Skill to 5 agent directories.
 - **macOS**: Installs the Native Host and a local extension copy to `~/.chrome-agent-bridge/{app,extension}`, writes `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.bohan.chrome_agent_bridge.json`, and installs the `chrome-browser` Skill to 5 agent directories.
 - **Linux**: Installs the Native Host and a local extension copy to `~/.chrome-agent-bridge/{app,extension}`, writes `${XDG_CONFIG_HOME:-~/.config}/google-chrome/NativeMessagingHosts/com.bohan.chrome_agent_bridge.json` (or `chromium` with `--chromium`), and installs the `chrome-browser` Skill to 5 agent directories.
 
@@ -97,7 +103,7 @@ node install_linux.mjs          # Google Chrome (~/.config/google-chrome/NativeM
 1. Open your daily Chrome profile and go to `chrome://extensions`
 2. Enable **Developer mode** → click **Load unpacked**
 3. Select:
-   - **Windows**: `<repo>\extension`
+   - **Windows**: `%USERPROFILE%\.chrome-agent-bridge\extension` (if upgrading from a repository path, manually switch to this local copy)
    - **macOS / Linux**: `~/.chrome-agent-bridge/extension`
 
 The Extension ID (`hicneekdbkllhbefhbpokpghigemegfm`) is pinned by the RSA public key in `extension/manifest.json` (no private key is distributed). Enable the extension in only one active Chrome profile per host at a time.

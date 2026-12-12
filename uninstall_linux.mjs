@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { HOST_NAME } from "./extension/shared.mjs";
 import {
   chromeManifest,
+  browserNames, browserTarget,
   extensionPlan,
   linuxNativeManifestDir,
   runtimePlanPosix,
@@ -16,7 +17,7 @@ import {
 
 try {
   if (process.platform !== "linux") throw new Error("This uninstaller is Linux-only");
-  const browser = process.argv.includes("--chromium") ? "chromium" : "google-chrome";
+  const browser = browserTarget();
   const source = dirname(fileURLToPath(import.meta.url));
   const home = realpathSync(homedir());
   const root = safePath(home, ".chrome-agent-bridge");
@@ -35,6 +36,11 @@ try {
     }
   }
 
+  if (browserNames.some((other) => other !== browser && existsSync(join(linuxNativeManifestDir(home, process.env, other), manifestName)))) {
+    if (existsSync(manifestPath)) unlinkSync(manifestPath);
+    console.log("Shared runtime retained for another browser");
+    process.exit(0);
+  }
   const credentials = safePath(root, "bridge.json");
   let pid;
   try { pid = JSON.parse(readFileSync(credentials, "utf8")).pid; } catch {}

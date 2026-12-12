@@ -69,7 +69,7 @@
       if (document.documentElement) rootObserver.observe(document.documentElement, { childList: true });
       hostObserver = new MutationObserver(mount);
     }
-    label.textContent = ownership === "user" ? "👤 你正在接管" : "🤖 Chrome Agent";
+    label.textContent = ownership === "user" ? "👤 你正在接管" : "🤖 ChromeHelm";
     button.textContent = ownership === "user" ? "交还 Agent" : "接管";
     mount();
   }
@@ -88,6 +88,8 @@
         case "scan": result = dom.scan({ ...args, withinElement: args.within?.startsWith?.("@") ? dom.resolve(args.within) : null }); break;
         case "readerArticle": result = dom.readerArticle(); break;
         case "hasSelector": result = dom.hasSelector(args.selector); break;
+        case "hasText": result = dom.hasText(args); break;
+        case "unmarkFile": result = dom.unmarkFile(args.marker); break;
         default:
           if (ownership === "user") throw Object.assign(new Error("用户已接管"), { pausedByUser: true });
           result = dom.interact(operation, args);

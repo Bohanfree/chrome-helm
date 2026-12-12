@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { request } from "node:http";
 
@@ -97,7 +97,7 @@ export function enterWorkspace(nameOrOpts = "Agent", opts = {}) {
   return enroll(async () => {
     const result = await rpc("workspace.enter", { ...args, ephemeral: args?.autoClose !== false });
     state.workspace = result?.workspaceId ?? state.workspace;
-    state.mode = result?.mode ?? args?.mode ?? "window";
+    state.mode = result?.mode ?? args?.mode ?? "group";
     return result;
   });
 }
@@ -231,6 +231,13 @@ export function click(target, opts = {}) { return page("click", { ...opts, targe
 export function hover(target, opts = {}) { return page("hover", { ...opts, target }); }
 export function fill(target, value, opts = {}) { return page("fill", { ...opts, target, value }); }
 export const fillInput = fill;
+export function selectOption(target, value, opts = {}) { return page("selectOption", { ...opts, target, value }); }
+export async function uploadFiles(target, files, opts = {}) {
+  if (!Array.isArray(files) || !files.length || files.some((file) => typeof file !== "string" || !isAbsolute(file) || file.includes("\0"))) {
+    throw new Error("files must be a nonempty array of absolute paths");
+  }
+  return page("uploadFiles", { ...opts, target, files });
+}
 export function press(key, opts = {}) { return page("press", { ...opts, key }); }
 export function type(text, opts = {}) { return page("type", { ...opts, text }); }
 export function scroll(opts = {}) { return page("scroll", typeof opts === "number" ? { by: opts } : opts); }
@@ -244,9 +251,12 @@ export async function screenshot(filePath = null, opts = {}) {
   const png = buffer.length >= 24 && buffer.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"));
   const width = png ? buffer.readUInt32BE(16) : result.width;
   const height = png ? buffer.readUInt32BE(20) : result.height;
-  if (!png) throw new Error("Chrome did not return a PNG screenshot");
-  if (filePath) { mkdirSync(dirname(filePath), { recursive: true }); writeFileSync(filePath, buffer); return { path: filePath, width, height, bytes: buffer.length }; }
-  return { buffer, width, height, bytes: buffer.length };
+  const format = result.format ?? "png";
+  const jpeg = buffer.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"));
+  if (format !== (opts.format ?? "png") || !(format === "png" ? png : format === "jpeg" && jpeg)) throw new Error("Invalid screenshot format or image header");
+  const metadata = { width, height, bytes: buffer.length, format };
+  if (filePath) { mkdirSync(dirname(filePath), { recursive: true }); writeFileSync(filePath, buffer); return { path: filePath, ...metadata }; }
+  return { buffer, ...metadata };
 }
 export function detach(opts = {}) { return page("detach", opts); }
 export function setOwnership(owner) { return rpc("ownership.set", { owner, tabId: state.tab }); }

@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { EXTENSION_ID, HOST_NAME, VERSION } from "./extension/shared.mjs";
-import { checkInstall, chromeManifest, extensionPlan, findChromeMac, installFiles, macNativeManifestDir,
+import { browserTarget, checkInstall, chromeManifest, extensionPlan, findChromeMac, installFiles, macNativeManifestDir,
   runtimePlanMac, safePath, skillPlan, skillTargets, wrapPosixNode } from "./install-checks.mjs";
 
 function writeManifestAtomic(dir, filename, data) {
@@ -28,7 +28,7 @@ try {
   const root = join(home, ".chrome-agent-bridge");
   const app = join(root, "app");
   const extLocal = join(root, "extension");
-  const manifestDir = macNativeManifestDir(home);
+  const manifestDir = macNativeManifestDir(home, browserTarget());
   const manifestName = `${HOST_NAME}.json`;
   const manifestPath = safePath(manifestDir, manifestName);
   const launcherPath = join(app, "host", "host.sh");

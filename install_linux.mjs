@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { EXTENSION_ID, HOST_NAME, VERSION } from "./extension/shared.mjs";
 import {
   checkInstall,
+  browserTarget,
   chromeManifest,
   extensionPlan,
   findChromeLinux,
@@ -36,7 +37,7 @@ try {
   if (process.platform !== "linux" || Number(process.versions.node.split(".")[0]) < 18) {
     throw new Error("Linux with Node.js 18+ is required");
   }
-  const browser = process.argv.includes("--chromium") ? "chromium" : "google-chrome";
+  const browser = browserTarget();
   const source = dirname(fileURLToPath(import.meta.url));
   const home = realpathSync(homedir());
   const root = join(home, ".chrome-agent-bridge");
@@ -87,7 +88,7 @@ try {
     throw new Error("Chrome Native Messaging manifest readback mismatch");
   }
 
-  console.log(`ChromeHelm ${VERSION}: Linux (${browser}) Native Messaging registered, Chrome extension ${EXTENSION_ID}`);
+  console.log(`ChromeHelm ${VERSION}: Linux (${browser === "chrome" ? "google-chrome" : browser}) Native Messaging registered, Chrome extension ${EXTENSION_ID}`);
   console.log(`Native Host Manifest: ${written}`);
   console.log(`Launcher: ${launcherPath}`);
   console.log(`Local Extension Copy: ${extLocal}`);

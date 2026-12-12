@@ -4,7 +4,7 @@ import { createServer, request } from "node:http";
 import { fileURLToPath } from "node:url";
 import { FrameDecoder, encodeFrame, nativePeer } from "../host/native.mjs";
 import { startHttp } from "../host/http.mjs";
-import { MAX_BODY, safeUrl } from "../extension/shared.mjs";
+import { MAX_BODY, safeUrl, postResult } from "../extension/shared.mjs";
 import { probeNative } from "../tools/probe-native.mjs";
 
 test("Native framing handles split headers, Unicode, and coalesced frames", () => {
@@ -45,6 +45,41 @@ test("Native peer chunks large requests, correlates replies, and releases pendin
   assert.equal((await disconnected).ok, false);
 });
 
+test("Unicode result parts round-trip, interleave and retain single-frame compatibility", async () => {
+  const peer = nativePeer({ write() {} });
+  const first = peer.dispatch("page.scan", {}), second = peer.dispatch("status", {});
+  const result = "测试🧪".repeat(90_000);
+  const messages = [];
+  const link = { postMessage(message) { messages.push(message); } };
+  postResult(link, { kind: "result", id: 1, ok: true, result });
+  postResult(link, { kind: "result", id: 2, ok: true, result: 2 });
+  assert.equal(messages.at(-1).kind, "result");
+  peer.receive(messages.pop());
+  assert.equal((await second).result, 2);
+  assert.ok(messages.length > 1 && messages.at(-1).end);
+  for (const message of messages) {
+    assert.equal(message.kind, "result_part");
+    new FrameDecoder(peer.receive).push(encodeFrame(message));
+  }
+  assert.equal((await first).result, result);
+});
+
+test("oversized, mismatched and expired native parts cannot complete pending calls", async () => {
+  const peer = nativePeer({ write() {} }, { timeoutMs: 40, maxResultBytes: 64 });
+  const send = (id, part, end) => peer.receive({ kind: "result_part", id, part, end });
+  const oversized = peer.dispatch("status", {});
+  send(1, "中".repeat(22), false);
+  assert.match((await oversized).error, /oversized/);
+  const mismatch = peer.dispatch("status", {});
+  send(2, JSON.stringify({ kind: "result", id: 3, ok: true }), true);
+  assert.equal((await mismatch).ok, false);
+  const incomplete = peer.dispatch("status", {});
+  send(3, "{", false);
+  await assert.rejects(incomplete, /timed out/);
+  send(3, "}", true);
+  peer.close();
+});
+
 test("loopback endpoint authenticates health and RPC, rejects Origin and forged Host", async (t) => {
   let dispatched = 0;
   const { server, info } = await startHttp({ preferredPort: 0, dispatch: (method, params) => { dispatched++; return { ok: true, result: { method, params } }; } });
@@ -65,6 +100,9 @@ test("loopback endpoint authenticates health and RPC, rejects Origin and forged 
   });
   assert.equal(forgedHost, 403);
   const rpc = (method, params) => fetch(`${base}/rpc`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ method, params }) });
+  for (const files of [[], [""], [null], ["relative.txt"], "not an array", ["/tmp/invalid\0name"]]) {
+    assert.equal((await rpc("page.uploadFiles", { files })).status, 400);
+  }
   for (const url of ["chrome://extensions", "file:///C:/Windows/", "javascript:alert(0)", "data:text/plain,a", "about:blank#other", "https://user@example.com/"]) {
     assert.equal((await rpc("tab.open", { url })).status, 400);
     assert.equal((await rpc("page.navigate", { url })).status, 400);

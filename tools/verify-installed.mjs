@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { EXTENSION_ID, HOST_NAME, VERSION } from "../extension/shared.mjs";
 import { chromeManifest, extensionPlan, linuxNativeManifestDir, macNativeManifestDir, regDefault, runtimePlan, runtimePlanPosix, skillPlan, skillTargets, verifyRegistration, wrapNode, wrapPosixNode } from "../install-checks.mjs";
 import { probeNative } from "./probe-native.mjs";
+import { browserTarget } from "../install-checks.mjs";
 
 try {
   const home = realpathSync(homedir());
@@ -13,23 +14,19 @@ try {
   const isMac = process.platform === "darwin";
   const isLinux = process.platform === "linux";
   const isPosix = isMac || isLinux;
-  const linuxBrowser = process.argv.includes("--chromium") ? "chromium" : "google-chrome";
+  const browser = browserTarget();
+  const linuxBrowser = browser === "chrome" ? "google-chrome" : browser;
   const manifestName = `${HOST_NAME}.json`;
   let registered, wrapper, expectedWrapperBytes;
 
   if (isPosix) {
-    registered = join(isMac ? macNativeManifestDir(home) : linuxNativeManifestDir(home, process.env, linuxBrowser), manifestName);
+    registered = join(isMac ? macNativeManifestDir(home, browser) : linuxNativeManifestDir(home, process.env, linuxBrowser), manifestName);
     wrapper = join(app, "host", "host.sh");
     const template = readFileSync(new URL("../host/host.sh", import.meta.url), "utf8");
     expectedWrapperBytes = wrapPosixNode(template, realpathSync(process.execPath));
-    const extLocal = join(root, "extension");
-    for (const entry of extensionPlan) {
-      const source = readFileSync(new URL(`../extension/${entry}`, import.meta.url));
-      assert.ok(source.equals(readFileSync(join(extLocal, entry))), `Local extension readback mismatch: ${entry}`);
-    }
   } else {
     const expectedPath = join(app, manifestName);
-    registered = regDefault();
+    registered = regDefault(browser);
     assert.ok(registered, "Chrome Native Messaging registration is absent");
     verifyRegistration(registered, expectedPath);
     wrapper = join(app, "host", "host.cmd");
@@ -37,6 +34,10 @@ try {
     expectedWrapperBytes = wrapNode(template, realpathSync(process.execPath));
   }
 
+  for (const entry of extensionPlan) {
+    const source = readFileSync(new URL(`../extension/${entry}`, import.meta.url));
+    assert.ok(source.equals(readFileSync(join(root, "extension", entry))), `Local extension readback mismatch: ${entry}`);
+  }
   const host = JSON.parse(readFileSync(registered, "utf8"));
   const expected = chromeManifest(JSON.parse(readFileSync(new URL("../extension/manifest.json", import.meta.url), "utf8")), wrapper);
   assert.deepEqual(host, expected);
@@ -54,6 +55,6 @@ try {
   assert.equal(probe.bridgeVersion, VERSION);
   const label = isMac ? "macOS NativeMessagingHosts" : isLinux ? `Linux (${linuxBrowser}) NativeMessagingHosts` : "HKCU";
   const launcherName = isPosix ? "host.sh" : "host.cmd";
-  const extensionReadback = isPosix ? `, ${extensionPlan.length} installed extension files` : "";
+  const extensionReadback = `, ${extensionPlan.length} installed extension files`;
   console.log(`PASS: ${label}, fixed extension ${EXTENSION_ID}, manifest${extensionReadback}, ${targets.length} Skill locations, ${launcherName} without PATH, framed ping/RPC and authenticated /health on ${probe.port}; host exit ${probe.nativeExit}`);
 } catch (error) { console.error(`[verify] ${error.message}`); process.exitCode = 1; }

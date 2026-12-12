@@ -4,7 +4,29 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { EXTENSION_ID, HOST_NAME, VERSION } from "./extension/shared.mjs";
 
-export const registryKey = `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST_NAME}`;
+const browsers = {
+  chrome: ["Google/Chrome", "Google/Chrome", "google-chrome"],
+  chromium: ["Chromium", "Chromium", "chromium"],
+  edge: ["Microsoft/Edge", "Microsoft Edge", "microsoft-edge"],
+  brave: ["BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser"],
+};
+export const browserNames = Object.keys(browsers);
+function paths(browser) {
+  if (!Object.hasOwn(browsers, browser)) throw new Error(`Unsupported browser target: ${browser}`);
+  return browsers[browser];
+}
+export function browserTarget(args = process.argv.slice(2)) {
+  if (!args.length) return "chrome";
+  if (args.length === 1 && args[0] === "--chromium") return "chromium";
+  if (args.length !== 1 || !args[0].startsWith("--browser=")) throw new Error("Use --browser=chrome|chromium|edge|brave");
+  const browser = args[0].slice(10);
+  paths(browser);
+  return browser;
+}
+export function browserRegistry(browser = "chrome") {
+  return `HKCU\\Software\\${paths(browser)[0].replaceAll("/", "\\")}\\NativeMessagingHosts\\${HOST_NAME}`;
+}
+export const registryKey = browserRegistry();
 export const installMarker = ".chrome-agent-install.json";
 export const runtimePlan = ["host/main.mjs", "host/http.mjs", "host/native.mjs", "host/host.cmd", "extension/shared.mjs"];
 export const runtimePlanPosix = ["host/main.mjs", "host/http.mjs", "host/native.mjs", "host/host.sh", "extension/shared.mjs"];
@@ -40,18 +62,19 @@ export function wrapPosixNode(template, nodeExe) {
   return Buffer.from(template.replace("@@NODE_EXE@@", () => nodeExe).replace(/\r\n/g, "\n"), "utf8");
 }
 
-export function macNativeManifestDir(home) {
-  return join(home, "Library", "Application Support", "Google", "Chrome", "NativeMessagingHosts");
+export function macNativeManifestDir(home, browser = "chrome") {
+  return join(home, "Library", "Application Support", paths(browser)[1], "NativeMessagingHosts");
 }
 
 export function linuxNativeManifestDir(home, env = process.env, browser = "google-chrome") {
-  if (!["google-chrome", "chromium"].includes(browser)) {
+  if (browser === "google-chrome") browser = "chrome";
+  if (!browserNames.includes(browser)) {
     throw new Error(`Unsupported Linux browser target: ${browser}`);
   }
   const configHome = env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME)
     ? env.XDG_CONFIG_HOME
     : join(home, ".config");
-  return join(configHome, browser, "NativeMessagingHosts");
+  return join(configHome, paths(browser)[2], "NativeMessagingHosts");
 }
 
 export function findChromeMac(home) {
@@ -91,8 +114,8 @@ export function findChrome(env = process.env) {
     .map((base) => join(base, "Google", "Chrome", "Application", "chrome.exe")).find(existsSync) ?? null;
 }
 
-export function regDefault() {
-  const call = spawnSync("reg.exe", ["query", registryKey, "/ve"], { encoding: "utf8", windowsHide: true });
+export function regDefault(browser = "chrome") {
+  const call = spawnSync("reg.exe", ["query", browserRegistry(browser), "/ve"], { encoding: "utf8", windowsHide: true });
   if (call.error) throw call.error;
   if (call.status === 1 && !/REG_/.test(call.stdout)) return null;
   const found = call.status === 0 && call.stdout.match(/REG_SZ\s+([^\r\n]+)/);

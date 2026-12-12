@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { VERSION } from "./extension/shared.mjs";
 import { __autoCleanup, complete, enterWorkspace, health, listTabs, openTab, status, viewportSnapshot } from "./skill/scripts/lib/helpers.mjs";
 
 try {
   const endpoint = await health();
   const bridge = await status();
-  assert.equal(endpoint.bridgeVersion, "1.1.2");
-  assert.equal(bridge.bridgeVersion, "1.1.2");
+  assert.equal(endpoint.bridgeVersion, VERSION);
+  assert.equal(bridge.bridgeVersion, VERSION);
   if (bridge.ownership !== "agent") throw new Error("Chrome is under manual control. Finish and click 「交还 Agent」 first.");
   const workspace = await enterWorkspace(`Bridge self-check ${Date.now()}`, { create: true, switchTo: false });
   const tab = await openTab("https://example.com/", { active: false, waitLoad: true });

@@ -170,17 +170,20 @@ test("popup reports a pong-backed connection and cannot unlock a persisted takeo
   assert.equal((await api.storage.local.get("ownership")).ownership, "user");
 });
 
-test("group is silent, concurrent leases are independent, and auto-cleanup never removes user tabs", async () => {
+test("default group mode is silent, concurrent leases are independent, and auto-cleanup never removes user tabs", async () => {
   const fixture = fakeChrome();
   let now = 100;
   const bridge = new Controller(fixture.api, () => now);
   const args = { clientId: first };
-  const workspace = await bridge.dispatch("workspace.enter", { ...args, name: "🤖 Agent", mode: "group" });
+  assert.equal((await bridge.dispatch("status")).defaultMode, "group");
+  const workspace = await bridge.dispatch("workspace.enter", { ...args, name: "🤖 Agent" });
+  assert.equal(workspace.mode, "group");
   const tab = await bridge.dispatch("tab.open", { ...args, workspaceId: workspace.id, url: "https://example.com/" });
+  assert.equal(tab.mode, "group");
   assert.equal(tab.active, false);
   assert.equal(fixture.tabs.get(1).active, true);
   assert.deepEqual(await fixture.api.tabGroups.get(tab.groupId), { id: tab.groupId, title: "🤖 Agent", color: "blue", collapsed: true, windowId: 1 });
-  assert.equal((await bridge.dispatch("workspace.enter", { clientId: second, name: "Agent", mode: "group" })).id, workspace.id);
+  assert.equal((await bridge.dispatch("workspace.enter", { clientId: second, name: "Agent" })).id, workspace.id);
   await fixture.api.tabs.group({ tabIds: [2], groupId: tab.groupId });
   now += LEASE_MS - 1;
   assert.equal((await bridge.dispatch("runner.heartbeat", { clientId: second })).renewed, 1);
@@ -193,13 +196,12 @@ test("group is silent, concurrent leases are independent, and auto-cleanup never
   assert.equal(fixture.tabs.get(2).groupId, tab.groupId);
 });
 
-test("default window mode explicitly asks for no focus and keepWorkspace prevents expiry cleanup", async () => {
+test("window mode explicitly asks for no focus and keepWorkspace prevents expiry cleanup", async () => {
   const fixture = fakeChrome();
   let now = 0;
   const bridge = new Controller(fixture.api, () => now);
-  assert.equal((await bridge.dispatch("status")).defaultMode, "window");
-  assert.equal((await bridge.dispatch("workspace.enter", { clientId: first })).mode, "window");
-  const tab = await bridge.dispatch("tab.open", { clientId: first, url: "about:blank", waitLoad: true });
+  assert.equal((await bridge.dispatch("workspace.enter", { clientId: first, mode: "window" })).mode, "window");
+  const tab = await bridge.dispatch("tab.open", { clientId: first, mode: "window", url: "about:blank", waitLoad: true });
   assert.equal(tab.mode, "window");
   assert.equal(tab.loaded, true);
   assert.equal(tab.readyState, "complete");
@@ -465,6 +467,36 @@ test("frame refs route by active document, filter challenges, and only requested
   await assert.rejects(bridge.dispatch("page.click", { ...params, target: "@f17_5" }), /Stale/);
 });
 
+test("JPEG options reach CDP and file input selection always detaches and cleans the marker", async () => {
+  const fixture = loadFixture();
+  const bridge = new Controller(fixture.api);
+  let marker;
+  fixture.contents.set("load", (operation, args) => {
+    if (operation === "markFile") marker = args.marker;
+    if (operation === "unmarkFile") marker = null;
+    return {};
+  });
+  const params = { tabId: 1, files: ["/tmp/test.txt"], target: "#file", detach: false };
+  assert.equal((await bridge.dispatch("page.screenshot", { tabId: 1, format: "jpeg" })).format, "jpeg");
+  assert.equal(fixture.calls.find(([event]) => event === "Page.captureScreenshot")[2].quality, 82);
+  await assert.rejects(bridge.dispatch("page.screenshot", { tabId: 1, quality: 0 }), /quality/);
+  let uploads = 0;
+  fixture.api.debugger.sendCommand = async (target, method, args) => {
+    if (method === "DOM.getDocument") return { root: { shadowRoots: [{ nodeId: 9, localName: "input", attributes: [marker, ""] }] } };
+    assert.equal(method, "DOM.setFileInputFiles");
+    assert.deepEqual(args, { nodeId: 9, files: params.files });
+    if (++uploads === 2) throw Error("File refused");
+  };
+  await assert.rejects(bridge.dispatch("page.uploadFiles", { ...params, files: ["relative"] }), /absolute/);
+  assert.equal((await bridge.dispatch("page.uploadFiles", params)).uploaded, 1);
+  assert.equal(marker, null);
+  await assert.rejects(bridge.dispatch("page.uploadFiles", params), /File refused/);
+  assert.equal(marker, null);
+  assert.equal(fixture.calls.filter(([event]) => event === "detach").length, 3);
+  await bridge.dispatch("ownership.set", { owner: "user" });
+  await assert.rejects(bridge.dispatch("page.uploadFiles", params), (error) => error.pausedByUser);
+});
+
 test("nested anonymous frames stay rooted in HTTP(S) and trusted input scrolls each clipped ancestor", async () => {
   const fixture = fakeChrome();
   const bridge = new Controller(fixture.api);
@@ -533,8 +565,13 @@ test("popup child tabs spawned from active agent tabs are tracked and cleaned up
   const workspace = await bridge.dispatch("workspace.enter", { ...args, name: "🤖 Agent" });
   const parent = await bridge.dispatch("tab.open", { ...args, workspaceId: workspace.id, url: "https://sspai.com/" });
   const child = { id: 90, openerTabId: parent.tabId, windowId: 1, groupId: parent.groupId, incognito: false, active: false, status: "complete", url: "https://sspai.com/post/120108" };
+  child.groupId = -1;
   fixture.tabs.set(child.id, child);
   await bridge.onTabCreated(child);
+  assert.equal(child.groupId, parent.groupId);
+  assert.equal(fixture.groups.get(parent.groupId).collapsed, true);
+  await bridge.onTabCreated({ ...child, id: 92 });
+  assert.ok(!bridge.workspaces.forTab(92));
   const userChild = { id: 91, openerTabId: 1, windowId: 1, groupId: parent.groupId, incognito: false, active: false, status: "complete", url: "https://user.example/child" };
   fixture.tabs.set(userChild.id, userChild);
   await bridge.onTabCreated(userChild);
@@ -542,4 +579,45 @@ test("popup child tabs spawned from active agent tabs are tracked and cleaned up
   assert.equal(fixture.tabs.has(parent.tabId), false, "Agent parent tab should be closed");
   assert.equal(fixture.tabs.has(child.id), false, "Popup child tab from active agent tab should be closed");
   assert.equal(fixture.tabs.has(userChild.id), true, "User-opened tab must never be closed");
+});
+
+test("selector and visible text retry only navigation failures, even during lazy injection", async () => {
+  for (const args of [{ selector: "#done" }, { text: "提交成功", ignoreCase: true }]) {
+    const fixture = loadFixture();
+    const bridge = new Controller(fixture.api);
+    let sends = 0, injections = 0;
+    fixture.api.tabs.sendMessage = async (id, message) => {
+      assert.equal(message.operation, args.text ? "hasText" : "hasSelector");
+      if (++sends === 1) throw Error("The message port closed before a response was received");
+      if (sends === 2) throw Error("Could not establish connection. Receiving end does not exist.");
+      if (sends === 3) throw Error("Frame with id 3 was removed");
+      return { ok: true, result: true };
+    };
+    fixture.api.scripting = { async executeScript() { injections++; throw Error("No document with id x in tab with id 1"); } };
+    const wait = () => bridge.dispatch("page.waitFor", { tabId: 1, ...args, timeoutMs: 1800 });
+    assert.deepEqual(await wait(), { found: true });
+    assert.equal(injections, 1);
+    fixture.api.tabs.sendMessage = async () => ({ ok: false, error: "No frame with id 9", pausedByUser: true });
+    await assert.rejects(wait(), (error) => error.pausedByUser);
+    fixture.api.tabs.sendMessage = async () => { throw Error("Syntax error"); };
+    await assert.rejects(wait(), /Syntax error/);
+  }
+});
+
+test("URL waits poll tabs without scripting; declarative waits remain read-only during takeover", async () => {
+  const fixture = loadFixture();
+  const bridge = new Controller(fixture.api);
+  await bridge.dispatch("ownership.set", { owner: "user" });
+  const original = fixture.api.tabs.get;
+  let count = 0;
+  fixture.api.tabs.get = async (id) => {
+    if (++count === 2) throw Error("No frame with id 0");
+    if (count === 4) fixture.tab.url = "https://example.test/done";
+    return original(id);
+  };
+  assert.deepEqual(await bridge.dispatch("page.waitFor", { tabId: 1, url: "/done", urlRegex: "done$", timeoutMs: 1500 }), { found: true });
+  assert.equal(count, 4);
+  fixture.contents.set("load", (operation) => operation === "hasText");
+  assert.equal((await bridge.dispatch("page.waitFor", { tabId: 1, text: "成功" })).found, true);
+  await assert.rejects(bridge.dispatch("page.waitFor", { tabId: 1, urlRegex: "[" }), SyntaxError);
 });

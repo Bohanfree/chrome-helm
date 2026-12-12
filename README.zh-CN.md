@@ -4,7 +4,11 @@
 
 **让 AI 直接掌舵你日常使用的原版 Google Chrome——极速、省 90%+ Token、后台静默零打扰，无需 `--remote-debugging-port`、不修改浏览器二进制、不用迁移到第三方套壳浏览器。**
 
-ChromeHelm（`v1.1.2`）采用 **MV3 扩展 + 本地 Node.js Native Messaging 桥 + 跨端 `chrome-browser` Skill** 架构，原生支持 **Windows**、**macOS** 与 **Linux**。直接复用你日常 Chrome 的全部登录态、Cookie、插件、代理与多端同步；日常读页、点击、填表、滚屏走轻量 DOM 通道（**0 黄色调试横幅**），仅在需要截图或 `{ trusted: true }` 原生输入时瞬时借道 `chrome.debugger` 用完即卸。
+ChromeHelm（`v1.2.0`）采用 **MV3 扩展 + 本地 Node.js Native Messaging 桥 + 跨端 `chrome-browser` Skill** 架构，原生支持 **Windows**、**macOS** 与 **Linux**。复用日常 Chrome 登录态；读页、点击、填表、滚屏默认走 DOM 通道，不挂调试器。截图、文件选择和显式可信操作可能短暂显示调试横幅。
+
+**1.2.0 更新**：后台子标签随父标签入组；快照显示表单状态，密码值脱敏。`selectOption(target, valueOrLabel)` 和 `fill()` 先匹配选项值，再匹配标签。跨导航可用 `waitFor({ text: '已保存', ignoreCase: true })`、`waitFor({ url: '/done' })` 或 `waitFor({ urlRegex: '/done$' })`，无需执行表达式。`readerArticle()` 增加中文资讯与政务站正文识别。大响应自动分片，重组上限 64 MiB。
+
+`screenshot(null, { format: 'jpeg', quality: 82 })` 返回缓冲区，也可传路径写文件；默认 PNG。`uploadFiles('#attachment', [绝对路径])` 借用已有调试权限选取文件，用完立即断开。网站可能立即上传，只能选择用户明确授权的文件。下方为历史基准，非新版复测。
 
 ![ChromeHelm v1.1.2 vs Ego Lite vs Phi 13 站同机全流程实测](assets/benchmark-13sites-zh.png)
 
@@ -15,12 +19,12 @@ ChromeHelm（`v1.1.2`）采用 **MV3 扩展 + 本地 Node.js Native Messaging �
 | 核心能力 | 实际使用体验 |
 |---|---|
 | **零迁移复用原版 Chrome** | 直接继承日常 Chrome 的全部登录态、Cookie、扩展生态与原生账号同步；不复制 Cookie、不改二进制和快捷方式，**Chrome 自动升级不掉桥**。 |
-| **独立无焦点后台窗口，零打扰主屏** | 默认在同 Profile 下创建独立无焦点 `1280×800` 后台窗口（`mode: 'window'`），主窗口标签栏彻底保持干净；自动追踪 `target="_blank"` 弹出的子标签并在任务结束时一并清理关闭，绝不误删原有标签。（亦支持 `{ mode: 'group' }` 折叠标签组模式。） |
+| **默认折叠标签组，后台静默不抢屏** | 默认在当前窗口折叠的 `🤖 Agent` 标签组中静默打开后台标签（`mode: 'group'`，`active: false`），不抢占当前焦点；自动追踪 `target="_blank"` 弹出的子标签并在任务结束时一并清理关闭，绝不误删原有标签。（亦支持 `{ mode: 'window' }` 独立无焦点 `1280×800` 后台窗口模式。） |
 | **极省 Token 的深度 DOM 穿透** | `viewportSnapshot()` 仅扫当前视口并生成紧凑 `@f17_5` 引用，支持穿透**开放与闭合页面 Shadow DOM** 及可见跨域 / `about:blank` / `about:srcdoc` 子框；`readerArticle()` 可直抽文章正文。 |
 | **毫秒级零横幅交互 + 智能防超时加载** | 默认 DOM `click` / `fill` / `scroll` 仅需 **3–7 ms** 且**不挂载 `chrome.debugger`（零黄色调试条）**；内置 `waitUntil: 'auto'` 智能页面就绪判定，重资源电商与政务站不再被慢图/统计脚本拖到超时。 |
-| **按需截图与原生输入** | 显式传 `{ trusted: true }`（自动将视口外祖先 `iframe` 滚入视口）或调 `screenshot()` 时才临时挂载调试器，调用完成立即卸载。 |
+| **按需截图与原生输入** | 显式传 `{ trusted: true }`、调用 `screenshot()` 或 `uploadFiles()` 时按需挂载调试器，默认用完即卸。 |
 | **单向锁死的人工接管胶囊** | 页面右下角闭合 Shadow DOM 悬浮胶囊（`👤 你正在接管` / `交还 Agent`）。遇登录或验证墙时，RPC 只能将控制权锁给用户、**绝不能自行解锁**，仅本人真实点击方可交还。 |
-| **一键部署 5 端 Agent Skill** | 安装脚本自动同步 `chrome-browser` Skill（`runner.mjs` 批处理合步 + 56 个 helper）至 `.agents`、`.codex`、`.claude`、`.pi/agent`、`.gemini/antigravity`。 |
+| **一键部署 5 端 Agent Skill** | 安装脚本自动同步 `chrome-browser` Skill（`runner.mjs` 批处理合步 + 61 个 helper）至 `.agents`、`.codex`、`.claude`、`.pi/agent`、`.gemini/antigravity`。 |
 
 ---
 
@@ -41,7 +45,7 @@ ChromeHelm（`v1.1.2`）采用 **MV3 扩展 + 本地 Node.js Native Messaging �
 | **账号同步与生态复用** | **原版 Chrome 原生同步** | 无官方多端同步 | 需换套壳浏览器 | **零迁移成本** |
 | **日常调试横幅** | **默认 DOM 模式 0 横幅** | 无 | 无 | 仅截图 / `trusted: true` 时瞬时闪现 |
 
-> **客观取舍说明**：定制内核（如 Ego Lite）在极端偏门受保护组件与无横幅底层原生事件上具备内核级下限；ChromeHelm 则以原版 Chrome 扩展形态覆盖了日常 95%+ 的跨域 `iframe`、开放与闭合 Shadow DOM 及表单交互，换来**零浏览器迁移、原生同步、毫秒级响应以及 91%–98% 的上下文 Token 节省**。确需硬件级原生点击时，可在独立窗口模式（`mode: 'window'`）下按需传 `{ trusted: true }`。
+> **客观取舍说明**：定制内核（如 Ego Lite）在极端偏门受保护组件与无横幅底层原生事件上具备内核级下限；ChromeHelm 则以原版 Chrome 扩展形态覆盖了日常 95%+ 的跨域 `iframe`、开放与闭合 Shadow DOM 及表单交互，换来**零浏览器迁移、原生同步、毫秒级响应以及 91%–98% 的上下文 Token 节省**。确需硬件级原生点击时，可按需传 `{ trusted: true }`（如需彻底隔离主窗口标签栏，也可搭配 `{ mode: 'window' }`）。
 
 ### 在你自己的电脑上一键复现（离线端到端任务基准）
 
@@ -49,8 +53,8 @@ ChromeHelm（`v1.1.2`）采用 **MV3 扩展 + 本地 Node.js Native Messaging �
 
 ```bash
 npm run bench
-# 可选：测试折叠标签组模式、自定义轮数或输出 JSON
-node tools/bench-local.mjs --mode=group --rounds=3 --json
+# 可选：测试独立后台窗口模式、自定义轮数或输出 JSON
+node tools/bench-local.mjs --mode=window --rounds=3 --json
 ```
 
 脚本会在本机 `127.0.0.1` 临时起一个带导航栏、侧边栏和页脚的仿真表单页，按真实 Agent 流程完成「后台开页 → 视口快照找控件 → 填写 UTF-8 表单 → 滚动 → 勾选提交 → 二次快照校验服务端回显 → 自动清页」，直接输出整套任务的总 Token 与无打扰核验结果。
@@ -88,7 +92,9 @@ node install_linux.mjs          # Google Chrome（~/.config/google-chrome/Native
 # node install_linux.mjs --chromium  # 可选：Chromium（~/.config/chromium/NativeMessagingHosts）
 ```
 
-- **Windows**：将 Native Host 复制到 `%USERPROFILE%\.chrome-agent-bridge\app`，写入 `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bohan.chrome_agent_bridge`，并安装 5 端 `chrome-browser` Skill。
+三端安装、校验与卸载命令均支持 `--browser=chrome|chromium|edge|brave`，默认 `chrome`，Linux 保留 `--chromium`。仅切换宿主注册位置，各目标共用一套运行文件，同一时间仅启用一个配置。以下为 Chrome 默认值。
+
+- **Windows**：将宿主和本地扩展复制到 `%USERPROFILE%\.chrome-agent-bridge\{app,extension}`，写入 `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bohan.chrome_agent_bridge`，并安装 5 端 `chrome-browser` Skill。
 - **macOS**：将 Native Host 与本地扩展副本复制到 `~/.chrome-agent-bridge/{app,extension}`，写入 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.bohan.chrome_agent_bridge.json`，并安装 5 端 `chrome-browser` Skill。
 - **Linux**：将 Native Host 与本地扩展副本复制到 `~/.chrome-agent-bridge/{app,extension}`，写入 `${XDG_CONFIG_HOME:-~/.config}/google-chrome/NativeMessagingHosts/com.bohan.chrome_agent_bridge.json`（加 `--chromium` 时写入 `chromium` 目录），并安装 5 端 `chrome-browser` Skill。
 
@@ -97,7 +103,7 @@ node install_linux.mjs          # Google Chrome（~/.config/google-chrome/Native
 1. 打开日常使用的 Chrome Profile，地址栏输入 `chrome://extensions`
 2. 右上角开启 **「开发者模式」** → 点击 **「加载已解压的扩展程序」**
 3. 选择扩展目录：
-   - **Windows**：`<仓库目录>\extension`
+   - **Windows**：`%USERPROFILE%\.chrome-agent-bridge\extension`（原先从仓库加载的用户需手动切换到本地副本）
    - **macOS / Linux**：`~/.chrome-agent-bridge/extension`（本地副本，不依赖外置/网络盘）
 
 扩展 ID（`hicneekdbkllhbefhbpokpghigemegfm`）由 `extension/manifest.json` 中的固定 RSA 公钥决定（不分发私钥，请勿替换公钥）。同一台机器每次仅在一个 Chrome Profile 中启用该扩展。
@@ -132,7 +138,7 @@ EOF
 
 启用 `waitLoad: true` 时，`waitUntil` 默认为 `'auto'`：优先等页面完整加载，若 DOM 持续处于 `interactive`，最多等 1.2 秒即返回。可用 `'domcontentloaded'`（也可写 `'interactive'`）在 DOM 就绪时立即返回，或用 `'complete'` 严格等待 Chrome 完整加载。也可单独调用 `waitForLoad({ timeoutMs: 10000, waitUntil: 'complete' })`。
 
-完整 56 个 helper 接口与 Windows PowerShell 批处理示例见 [skill/SKILL.md](skill/SKILL.md)。
+完整 helper 接口与 Windows PowerShell 批处理示例见 [skill/SKILL.md](skill/SKILL.md)。
 
 ---
 

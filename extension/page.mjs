@@ -3,14 +3,25 @@ import { challengeFrame, pausedError } from "./shared.mjs";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const http = (url) => /^https?:\/\//i.test(url || "");
 const childUrl = (url) => http(url) || /^about:(?:blank|srcdoc)(?:[?#].*)?$/i.test(url || "");
-const sameDocument = (left, right) => left.frameId === right.frameId && left.documentId === right.documentId;
-const transientExpressionErrors = [
+const sameDocument = (left, right) => left.frameId === right.frameId && left.documentId === right.documentId && (left.documentId || left.url === right.url);
+const missingReceiver = /receiving end does not exist|could not establish connection/i;
+const navigationErrors = [
   /^Page content is available only in loaded HTTP\(S\) tabs$/,
   /^(?:No content response|Page evaluation (?:failed|timed out))$/,
   /execution context (?:was destroyed|is not available)|cannot find context with specified id|context (?:was |has been )?invalidated|inspected target navigated/i,
-  /no (?:document|frame) with id|frame with id \d+ (?:was removed|is not ready)|frame (?:was removed|is not ready)/i,
-  /receiving end does not exist|message (?:port|channel) closed|could not establish connection/i,
+  /no (?:document|frame) with id|frame(?: with id .+)? (?:was removed|is not ready)/i,
+  missingReceiver, /message (?:port|channel) (?:was )?closed/i,
 ];
+export function isTransientNavError(error) {
+  return !error?.pausedByUser && navigationErrors.some((pattern) => pattern.test(error?.message || String(error)));
+}
+
+function imageOptions({ format = "png", quality = 82, scale = 1 }) {
+  if (!["png", "jpeg"].includes(format)) throw new Error("format must be png or jpeg");
+  if (!Number.isInteger(quality) || quality < 1 || quality > 100) throw new Error("quality must be an integer from 1 to 100");
+  if (!Number.isFinite(scale) || scale < 0.1 || scale > 2) throw new Error("scale must be between 0.1 and 2");
+  return { format, scale, ...(format === "jpeg" ? { quality } : {}) };
+}
 function framePath(docs, frame) {
   const path = [];
   let current = docs.find((entry) => sameDocument(entry, frame));
@@ -71,7 +82,7 @@ export class PageController {
     let reply;
     try { reply = await send(); }
     catch (error) {
-      if (error.pausedByUser || !/receiving end|establish connection|message port closed/i.test(error.message)) throw error;
+      if (error.pausedByUser || !missingReceiver.test(error.message)) throw error;
       check();
       await this.api.scripting.executeScript({ target: { tabId, ...(frame.documentId ? { documentIds: [frame.documentId] } : { frameIds: [frame.frameId] }) },
         files: ["content-core.js", "content.js"] });
@@ -304,23 +315,32 @@ export class PageController {
     } finally { clearTimeout(timer); }
   }
   async wait(tab, args, epoch) {
-    const selector = args.expr == null && typeof args.selector === "string" ? args.selector : null;
-    if (!selector && typeof args.expr !== "string") throw new Error("A selector or expression is required");
+    if (typeof args.expr === "string" && !args.expr.trim()) throw new Error("A page expression is required");
+    const modes = [args.expr, args.selector, args.text, args.url ?? args.urlRegex].filter((value) => value != null);
+    if (modes.length !== 1 || typeof modes[0] !== "string" || !modes[0].trim() ||
+        (args.urlRegex != null && typeof args.urlRegex !== "string")) throw new Error("Specify one selector, text, url/urlRegex or expression");
+    const pattern = args.urlRegex == null ? null : new RegExp(args.urlRegex);
     const deadline = Date.now() + Math.min(40_000, Math.max(50, Number(args.timeoutMs) || 15_000));
     do {
-      if (selector) {
-        const frame = await this.main(tab).catch(() => null);
-        if (frame && await this.send(tab.id, frame, "hasSelector", { selector })) return { found: true };
-      } else {
-        this.check(epoch);
-        try {
+      try {
+        if (args.expr != null) {
+          this.check(epoch);
           const result = await this.evaluate(tab, { ...args, timeoutMs: Math.max(50, deadline - Date.now()) }, epoch);
           this.check(epoch);
           if (result.value) return { found: true, value: result.value };
-        } catch (error) {
-          if (error?.pausedByUser || !transientExpressionErrors.some((pattern) => pattern.test(error?.message))) throw error;
-          this.check(epoch);
+        } else if (args.url != null || pattern) {
+          const url = (await this.api.tabs.get(tab.id)).url || "";
+          if (url && (!args.url || url.includes(args.url)) && (!pattern || pattern.test(url))) return { found: true };
+        } else {
+          const frame = await this.main(tab);
+          const found = args.text != null
+            ? await this.send(tab.id, frame, "hasText", { text: args.text, ignoreCase: args.ignoreCase === true })
+            : await this.send(tab.id, frame, "hasSelector", { selector: args.selector });
+          if (found) return { found: true };
         }
+      } catch (error) {
+        if (!isTransientNavError(error)) throw error;
+        if (args.expr != null) this.check(epoch);
       }
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
@@ -336,7 +356,7 @@ export class PageController {
       return this.send(tab.id, frame, method.slice(5));
     }
     if (method === "page.scan") return this.serial(tab.id, () => this.scan(tab, args));
-    if (method === "page.waitFor" && typeof args.selector === "string" && args.expr == null) return this.wait(tab, args, epoch);
+    if (method === "page.waitFor" && args.expr == null) return this.wait(tab, args, epoch);
     return this.serial(tab.id, async () => {
       this.check(epoch);
       if (method === "page.detach") return this.detach(tab.id);
@@ -346,7 +366,7 @@ export class PageController {
         const frame = await this.main(tab);
         const info = await this.send(tab.id, frame, "info");
         if (info.challenge) throw new Error("Browser challenge detected; ask the user to take over");
-        const scale = Math.max(0.1, Math.min(2, Number(args.scale) || 1));
+        const { scale, ...options } = imageOptions(args);
         return this.usingDebugger(tab, args, epoch, async (send) => {
           const layout = await send("Page.getLayoutMetrics");
           const viewport = layout.cssVisualViewport;
@@ -354,20 +374,48 @@ export class PageController {
           const width = args.fullPage ? size.width : viewport.clientWidth;
           const height = args.fullPage ? size.height : viewport.clientHeight;
           if (width * height * scale * scale > 32_000_000 || !width || !height) throw new Error("Screenshot size is too large or the background tab has no viewport; use a window workspace or reduce scale");
-          const capture = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: args.fullPage === true, fromSurface: true,
+          const capture = await send("Page.captureScreenshot", { ...options, captureBeyondViewport: args.fullPage === true, fromSurface: true,
             clip: { x: args.fullPage ? size.x : viewport.pageX, y: args.fullPage ? size.y : viewport.pageY, width, height, scale } });
-          return { base64: capture.data, width: Math.round(width * scale), height: Math.round(height * scale) };
+          return { base64: capture.data, width: Math.round(width * scale), height: Math.round(height * scale), format: options.format };
         });
       }
       const action = method.slice(5);
-      if (!["click", "hover", "fill", "press", "type", "scroll"].includes(action)) throw new Error("Unknown page operation");
+      if (!["click", "hover", "fill", "press", "type", "scroll", "selectOption", "uploadFiles"].includes(action)) throw new Error("Unknown page operation");
       const target = await this.target(tab, args);
       if (target.frame.frameId) {
         const info = await this.send(tab.id, await this.main(tab), "info");
         if (info.challenge) throw new Error("Browser challenge detected; ask the user to take over");
       }
+      if (action === "uploadFiles") return this.uploadFiles(tab, target, epoch);
+      if (action === "selectOption" && args.trusted) throw new Error("selectOption uses DOM events only");
       return args.trusted === true ? this.trusted(tab, action, target.frame, target.args, epoch)
         : this.send(tab.id, target.frame, action, target.args, epoch);
     });
+  }
+  async uploadFiles(tab, { frame, args }, epoch) {
+    const { target, files } = args;
+    if (!Array.isArray(files) || !files.length || files.some((file) => typeof file !== "string" || !/^(?:\/|[a-z]:[\\/]|\\\\)/i.test(file) || file.includes("\0"))) {
+      throw new Error("files must be a nonempty array of absolute paths");
+    }
+    if (challengeFrame(frame.url)) throw new Error("Protected frame");
+    const marker = `data-helm-${crypto.randomUUID()}`;
+    await this.send(tab.id, frame, "markFile", { target, marker, count: files.length }, epoch);
+    try {
+      return await this.usingDebugger(tab, {}, epoch, async (send) => {
+        const { root } = await send("DOM.getDocument", { depth: -1, pierce: true });
+        const stack = [root], matches = [];
+        while (stack.length) {
+          const node = stack.pop();
+          if (node.localName === "input" && node.attributes?.some((name, index) => index % 2 === 0 && name === marker)) matches.push(node.nodeId);
+          for (const child of node.children || []) stack.push(child);
+          for (const shadow of node.shadowRoots || []) stack.push(shadow);
+          if (node.contentDocument) stack.push(node.contentDocument);
+        }
+        if (matches.length !== 1 || !matches[0]) throw new Error("File input is unavailable or ambiguous");
+        await this.send(tab.id, frame, "confirmFile", { marker }, epoch);
+        await send("DOM.setFileInputFiles", { nodeId: matches[0], files });
+        return { uploaded: files.length };
+      });
+    } finally { await this.send(tab.id, frame, "unmarkFile", { marker }).catch(() => {}); }
   }
 }

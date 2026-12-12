@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
+import { isAbsolute } from "node:path";
 import { DEFAULT_PORT, MAX_BODY, VERSION, safeUrl } from "../extension/shared.mjs";
 
 const HOST = "127.0.0.1";
@@ -77,6 +78,10 @@ export async function startHttp({ dispatch, preferredPort = DEFAULT_PORT, maxBod
         if (typeof method !== "string" || !/^[a-zA-Z]+(?:\.[a-zA-Z]+)?$/.test(method) ||
             !params || typeof params !== "object" || Array.isArray(params)) throw new Error();
       } catch { reject(400, "Invalid JSON-RPC request"); return; }
+      if (method === "page.uploadFiles" && (!Array.isArray(params.files) || !params.files.length ||
+          params.files.some((file) => typeof file !== "string" || !isAbsolute(file) || file.includes("\0")))) {
+        reject(400, "files must be a nonempty array of absolute paths"); return;
+      }
       if (["tab.open", "page.navigate"].includes(method)) {
         try { params.url = safeUrl(method === "tab.open" && params.url === undefined ? "about:blank" : params.url); }
         catch (error) { reject(400, error.message); return; }

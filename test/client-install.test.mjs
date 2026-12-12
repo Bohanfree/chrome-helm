@@ -9,6 +9,7 @@ import { EXTENSION_ID, HOST_NAME } from "../extension/shared.mjs";
 import { startHttp } from "../host/http.mjs";
 import { checkInstall, chromeManifest, extensionId, extensionPlan, installFiles, linuxNativeManifestDir, macNativeManifestDir, safePath, skillTargets, uninstallFiles, verifyRegistration, wrapNode, wrapPosixNode } from "../install-checks.mjs";
 import { isolatedTemp } from "../tools/probe-native.mjs";
+import { browserTarget, browserRegistry } from "../install-checks.mjs";
 
 const runner = fileURLToPath(new URL("../skill/scripts/runner.mjs", import.meta.url));
 
@@ -69,6 +70,22 @@ return { first, second, cap: capped.length, tokenExposed }
   assert.ok(outcome.calls.every(({ params }) => params.clientId === release.params.clientId));
 });
 
+test("runner routes selectOption and waits, checks JPEG and PNG headers", async (context) => {
+  const result = await fakeRunner(context, `
+await selectOption('#city', '上海')
+await waitFor({ text: 'OK', ignoreCase: true })
+const shot = await screenshot(null, { format: 'jpeg' })
+let refused = false
+try { await screenshot() } catch { refused = true }
+return [shot.format, shot.width, shot.bytes, refused]`, (method) => method === "page.screenshot"
+    ? { format: "jpeg", base64: "/9j/", width: 20, height: 30 } : {});
+  assert.equal(result.exit, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), ["jpeg", 20, 3, true]);
+  assert.equal(result.calls[0].method, "page.selectOption");
+  assert.equal(result.calls[0].params.value, "上海");
+  assert.equal(result.calls[1].params.ignoreCase, true);
+});
+
 test("runner waitForLoad accepts legacy numeric and options forms", { timeout: 12_000 }, async (t) => {
   const outcome = await fakeRunner(t, `
 await waitForLoad()
@@ -125,6 +142,9 @@ test("fixed RSA Extension ID, exact origin, and UTF-8 wrapper / Windows skill pa
   t.after(temp.cleanup);
   const ext = JSON.parse(readFileSync(new URL("../extension/manifest.json", import.meta.url), "utf8"));
   assert.equal(extensionId(ext.key), EXTENSION_ID);
+  assert.equal(EXTENSION_ID, "hicneekdbkllhbefhbpokpghigemegfm");
+  assert.equal(ext.name, "ChromeHelm");
+  assert.deepEqual(ext.permissions, ["tabs", "tabGroups", "scripting", "activeTab", "nativeMessaging", "debugger", "storage", "webNavigation", "alarms"]);
   assert.equal(ext.manifest_version, 3);
   assert.equal(ext.content_scripts[0].all_frames, true);
   assert.equal(ext.background.type, "module");
@@ -155,6 +175,20 @@ test("fixed RSA Extension ID, exact origin, and UTF-8 wrapper / Windows skill pa
   assert.throws(() => linuxNativeManifestDir("/home/demo", {}, "firefox"), /Unsupported Linux browser/);
   const nodejsWrapper = wrapPosixNode(readFileSync(new URL("../host/host.sh", import.meta.url), "utf8"), "/usr/bin/nodejs").toString("utf8");
   assert.match(nodejsWrapper, /exec '\/usr\/bin\/nodejs'/);
+});
+
+test("browser targets resolve to the exact vendor registration paths", () => {
+  assert.equal(browserTarget([]), "chrome");
+  assert.equal(browserTarget(["--chromium"]), "chromium");
+  assert.throws(() => browserTarget(["--browser=__proto__"]), /Unsupported/);
+  for (const [target, windows, mac, linux] of [["chrome", "Google/Chrome", "Google/Chrome", "google-chrome"],
+    ["chromium", "Chromium", "Chromium", "chromium"], ["edge", "Microsoft/Edge", "Microsoft Edge", "microsoft-edge"],
+    ["brave", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser"]]) {
+    const name = browserTarget([`--browser=${target}`]);
+    assert.equal(browserRegistry(name), `HKCU/Software/${windows}/NativeMessagingHosts/${HOST_NAME}`.replaceAll("/", "\\"));
+    assert.equal(macNativeManifestDir("home", name), join("home", "Library", "Application Support", mac, "NativeMessagingHosts"));
+    assert.equal(linuxNativeManifestDir("home", {}, name), join("home", ".config", linux, "NativeMessagingHosts"));
+  }
 });
 
 test("installer refuses traversal, redirected directories, and unowned changes; uninstall preserves edits", (t) => {

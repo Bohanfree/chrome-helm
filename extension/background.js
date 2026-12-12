@@ -1,5 +1,5 @@
 import { Controller } from "./controller.mjs";
-import { HOST_NAME, MAX_BODY, VERSION } from "./shared.mjs";
+import { HOST_NAME, MAX_BODY, VERSION, postResult } from "./shared.mjs";
 
 const controller = new Controller(chrome);
 const requests = new Map();
@@ -55,7 +55,7 @@ function connect() {
           response.pausedByUser = error?.pausedByUser === true;
         }
         if (port !== link) return;
-        try { link.postMessage(response); } catch {
+        try { postResult(link, response); } catch {
           try { link.postMessage({ kind: "result", id: message.id, ok: false, error: "Chrome result exceeds the Native Messaging limit" }); } catch {}
         }
       })();

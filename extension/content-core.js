@@ -130,6 +130,61 @@
         Boolean(document.querySelector("#challenge-running, #challenge-form, #cf-challenge-running, #challenge-stage") ||
           document.querySelector('script[src*="/cdn-cgi/challenge-platform/"]')) };
   }
+  function controlState(node, item) {
+    const labels = [];
+    const short = (value) => Array.from(compact(value)).slice(0, 60).join("");
+    const choice = node.localName === "input" && /^(checkbox|radio)$/.test(node.type);
+    if ((choice && node.checked) || node.getAttribute("aria-checked") === "true") {
+      item.checked = true;
+      labels.push("checked");
+    }
+    if (node.localName === "select") {
+      const text = short(node.selectedOptions[0]?.textContent);
+      if (text) { item.selectedText = text; labels.push(`selected=${JSON.stringify(text)}`); }
+    } else if (node.localName === "textarea" || (node.localName === "input" && !choice && !/^(file|hidden|submit|reset|button|image)$/.test(node.type))) {
+      if (node.type === "password") {
+        if (node.value) labels.push("password");
+      } else {
+        const value = short(node.value);
+        if (value) { item.value = value; labels.push(`val=${JSON.stringify(value)}`); }
+      }
+    }
+    const expanded = node.getAttribute("aria-expanded");
+    if (expanded === "true" || expanded === "false") {
+      item.expanded = expanded === "true";
+      labels.push(item.expanded ? "expanded" : "collapsed");
+    }
+    if (node.readOnly || node.getAttribute("aria-readonly") === "true") { item.readonly = true; labels.push("readonly"); }
+    return labels.map((label) => ` [${label}]`).join("");
+  }
+  function hasText({ text, ignoreCase }) {
+    if (pageInfo().challenge) return false;
+    const normalize = (value) => ignoreCase ? compact(value).toLowerCase() : compact(value);
+    const needle = normalize(text);
+    let tail = "", joined = "";
+    const visit = (node) => {
+      if (node.nodeType === 3) {
+        const value = normalize(node.nodeValue);
+        if (!value) return false;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        if (!Array.from(range.getClientRects()).some((box) => box.width && box.height)) return false;
+        tail = `${tail} ${value}`;
+        joined += value;
+        if (tail.includes(needle) || joined.includes(needle)) return true;
+        tail = tail.slice(-needle.length);
+        joined = joined.slice(-needle.length);
+        return false;
+      }
+      if (node.nodeType !== 1 || node === capsule || excluded.has(node.localName) || challengeNode(node)) return false;
+      const computed = style(node);
+      if (computed.display === "none" || computed.contentVisibility === "hidden" || computed.visibility !== "visible" || Number(computed.opacity) === 0) return false;
+      const assigned = node.localName === "slot" && node.assignedNodes({ flatten: true });
+      for (const child of assigned?.length ? assigned : (shadowOf(node) || node).childNodes) if (visit(child)) return true;
+      return false;
+    };
+    return Boolean(needle && document.body && visit(document.body));
+  }
   function scan(options = {}) {
     const info = pageInfo();
     const frameList = frames();
@@ -196,7 +251,7 @@
           if (options.withRects) item.rect = { x: box.left, y: box.top, width: box.width, height: box.height };
           if (options.compactLoc === false) Object.assign(item, { id: node.id || null, type: node.getAttribute("type") });
           elements.push(item);
-          const marker = `@${ref} ${tagName}`, suffix = item.disabled ? " [disabled]" : "";
+          const marker = `@${ref} ${tagName}`, suffix = (item.disabled ? " [disabled]" : "") + controlState(node, item);
           const line = add(`${marker}${name ? ` ${name}` : ""}${suffix}`);
           if (name && line !== undefined) {
             for (let ancestor = { name, namedLines, outer: covered }; ancestor; ancestor = ancestor.outer) {
@@ -232,20 +287,22 @@
   function readerArticle() {
     const info = pageInfo();
     if (info.challenge) return { url: info.url, title: info.title, text: "", challenge: true };
-    const candidates = [...document.querySelectorAll("article, main, [role=main]")].filter((node) => !blocked(node));
+    const noise = 'header, footer, aside, nav, iframe, frame, form, [role="navigation"], [role="banner"], [role="complementary"], [role="contentinfo"]';
+    const candidates = [...document.querySelectorAll("article, main, [role=main], #js_content, #main-content, .article-content, .post-content, .entry-content, .TRS_Editor, .Post-RichText")]
+      .filter((node) => !blocked(node) && !node.closest(noise));
     candidates.sort((left, right) => (right.innerText?.length || 0) - (left.innerText?.length || 0));
     const root = candidates[0] || document.body;
     const lines = [];
     const visit = (node) => {
       if (!node || node === capsule || challengeNode(node) || excluded.has(node.localName) ||
-        ["header", "footer", "aside", "nav", "iframe", "frame", "form"].includes(node.localName) || lines.length > 3000) return;
+        node.matches?.(noise) || lines.length > 3000) return;
       if (node.nodeType === 3) { if (compact(node.nodeValue)) lines.push(compact(node.nodeValue)); return; }
       if (node.nodeType !== 1 && node.nodeType !== 11) return;
       if (node.nodeType === 1) {
         const computed = style(node);
         if (computed.display === "none" || computed.visibility === "hidden" || computed.opacity === "0") return;
       }
-      if (/^(p|h[1-6]|li|blockquote|pre)$/i.test(node.localName) && !node.querySelector("iframe, .cf-turnstile, .g-recaptcha, .h-captcha")) {
+      if (/^(p|h[1-6]|li|blockquote|pre)$/i.test(node.localName) && !node.querySelector(`${noise}, .cf-turnstile, .g-recaptcha, .h-captcha`)) {
         if (compact(node.innerText)) lines.push(compact(node.innerText));
       } else for (const child of (node.nodeType === 1 && shadowOf(node) || node).childNodes) visit(child);
     };
@@ -264,12 +321,20 @@
   }
   function setValue(element, value) {
     if (element.disabled || element.readOnly) throw new Error("Target is disabled or read-only");
-    const proto = element instanceof HTMLInputElement ? HTMLInputElement.prototype : element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype :
-      element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : null;
-    if (proto) Object.getOwnPropertyDescriptor(proto, "value").set.call(element, value);
-    else if (element.isContentEditable) element.textContent = value;
+    const proto = element instanceof HTMLInputElement ? HTMLInputElement.prototype : element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : null;
+    const init = { bubbles: true, composed: true, inputType: "insertText", data: value };
+    if (element instanceof HTMLSelectElement) {
+      const options = Array.from(element.options);
+      const option = options.find((entry) => entry.value === value) || options.find((entry) => compact(entry.textContent) === compact(value));
+      if (!option) throw new Error("No matching option value or label");
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "selectedIndex").set.call(element, option.index);
+    } else if (proto) Object.getOwnPropertyDescriptor(proto, "value").set.call(element, value);
+    else if (element.isContentEditable) {
+      if (!element.dispatchEvent(new InputEvent("beforeinput", { ...init, cancelable: true }))) throw new Error("beforeinput canceled");
+      element.textContent = value;
+    }
     else throw new Error("Target is not editable");
-    element.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    element.dispatchEvent(element.isContentEditable ? new InputEvent("input", init) : new Event("input", { bubbles: true, composed: true }));
     element.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
   }
   function keyEvent(element, key, options) {
@@ -280,8 +345,26 @@
     element.dispatchEvent(new KeyboardEvent("keyup", init));
     return { dispatched: true, trusted: false, defaultAction: false };
   }
+  const marked = new Map();
+  function unmarkFile(marker) {
+    marked.get(marker)?.removeAttribute(marker);
+    marked.delete(marker);
+    return true;
+  }
   function interact(action, args) {
     if (pageInfo().challenge) throw new Error("Browser challenge detected; stop and ask the user to take over");
+    if (action === "markFile" || action === "confirmFile") {
+      const { marker } = args;
+      const input = action === "markFile" ? resolve(args.target) : marked.get(marker);
+      if (!(input instanceof HTMLInputElement) || !input.isConnected || input.type !== "file" || input.disabled || blocked(input)) throw new Error("Expected an accessible file input");
+      if (action === "markFile") {
+        if (!input.multiple && args.count > 1) throw new Error("This file input does not allow multiple files");
+        marked.set(marker, input);
+        input.setAttribute(marker, "");
+        setTimeout(() => unmarkFile(marker), 30_000);
+      } else if (!input.hasAttribute(marker)) throw new Error("File input changed");
+      return true;
+    }
     if (action === "frameScroll") {
       const box = frames({ scrollIndex: args.index }).find((entry) => entry.index === args.index);
       return { box, info: pageInfo() };
@@ -305,8 +388,18 @@
     if (action === "click" || action === "hover") {
       const element = resolve(args.target);
       if (action === "click") {
-        if (typeof element.click === "function") element.click();
-        else element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true }));
+        const box = rect(element);
+        const init = { bubbles: true, cancelable: true, composed: true, button: 0, pointerType: "mouse", isPrimary: true,
+          clientX: args.target?.x ?? box.left + box.width / 2, clientY: args.target?.y ?? box.top + box.height / 2 };
+        if (box.width && box.height && !element.disabled) {
+          for (const event of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
+            if (!element.isConnected) break;
+            const EventClass = event.startsWith("pointer") ? PointerEvent : MouseEvent;
+            element.dispatchEvent(new EventClass(event, { ...init, buttons: event.endsWith("down") ? 1 : 0 }));
+          }
+        }
+        if (element.isConnected && typeof element.click === "function") element.click();
+        else if (element.isConnected) element.dispatchEvent(new MouseEvent("click", init));
       } else {
         const box = rect(element);
         const init = { bubbles: true, composed: true, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
@@ -317,11 +410,12 @@
       }
       return { dispatched: true, trusted: false };
     }
-    if (action === "fill" || action === "type") {
+    if (action === "selectOption" || action === "fill" || action === "type") {
       const element = focus(args.target);
-      const text = String(action === "fill" ? args.value ?? "" : args.text ?? "");
+      if (action === "selectOption" && !(element instanceof HTMLSelectElement)) throw new Error("Expected a select element");
+      const text = String(action === "type" ? args.text ?? "" : args.value ?? "");
       const previous = String(element.value ?? element.textContent ?? "");
-      setValue(element, action === "fill" && args.clear !== false ? text : previous + text);
+      setValue(element, element instanceof HTMLSelectElement || (action === "fill" && args.clear !== false) ? text : previous + text);
       if (args.submit === true) {
         const form = element.form || element.closest?.("form");
         if (form) HTMLFormElement.prototype.requestSubmit.call(form);
@@ -340,5 +434,5 @@
     throw new Error("Unknown content operation");
   }
   Object.defineProperty(globalThis, "__chromeAgentDOM", { value: Object.freeze({ scan, pageInfo, readerArticle, frameIndex, frames, verifyFramePoint, resolve, interact,
-    hasSelector: (selector) => !!deepFind(document, selector), capsule: (element) => { capsule = element; }, challenge }) });
+    hasText, unmarkFile, hasSelector: (selector) => !!deepFind(document, selector), capsule: (element) => { capsule = element; }, challenge }) });
 })();

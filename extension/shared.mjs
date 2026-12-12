@@ -1,4 +1,4 @@
-export const VERSION = "1.1.2";
+export const VERSION = "1.2.0";
 export const HOST_NAME = "com.bohan.chrome_agent_bridge";
 export const EXTENSION_ID = "hicneekdbkllhbefhbpokpghigemegfm";
 export const DEFAULT_PORT = 19333;
@@ -25,7 +25,20 @@ const READ_ONLY = new Set(["status", "debug.console", "workspace.list", "tab.lis
 
 export function readOnly(method, params = {}) {
   return READ_ONLY.has(method) || (method === "tab.select" && params.activate !== true) ||
-    (method === "page.waitFor" && typeof params.selector === "string" && params.expr == null);
+    (method === "page.waitFor" && params.expr == null && [params.selector, params.text, params.url, params.urlRegex].some((value) => typeof value === "string"));
+}
+
+export function postResult(link, response) {
+  const json = JSON.stringify(response);
+  const bytes = new TextEncoder().encode(json).length;
+  if (bytes <= 700_000) return link.postMessage(response);
+  if (bytes > 64 * 1024 * 1024) throw new Error("Result exceeds 64 MiB");
+  for (let offset = 0; offset < json.length;) {
+    let next = Math.min(json.length, offset + 120_000);
+    if (/[\uD800-\uDBFF]/.test(json[next - 1])) next--;
+    link.postMessage({ kind: "result_part", id: response.id, part: json.slice(offset, next), end: next === json.length });
+    offset = next;
+  }
 }
 
 export function challengeFrame(...parts) {
