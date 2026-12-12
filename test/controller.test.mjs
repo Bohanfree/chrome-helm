@@ -240,7 +240,7 @@ test("auto waits for a stable interactive document without waiting for slow reso
   assert.equal(fixture.tab.status, "loading");
 });
 
-test("auto prefers DOM complete within the stability window and accepts interactive at a shorter deadline", { timeout: 3000 }, async () => {
+test("auto prefers DOM complete but never truncates the stability window", { timeout: 3000 }, async () => {
   const fixture = loadFixture();
   let now = 0, probes = 0;
   const bridge = new Controller(fixture.api, () => now);
@@ -254,9 +254,64 @@ test("auto prefers DOM complete within the stability window and accepts interact
   assert.equal(now, 100);
   fixture.setInfo(() => { now += 10; return "interactive"; });
   assert.deepEqual(await bridge.waitLoad(1, 20), {
-    loaded: true, readyState: "interactive", settledAfterInteractive: true, tabId: 1, url: fixture.tab.url,
+    loaded: false, timedOut: true, tabId: 1,
   });
   assert.equal(now, 120);
+});
+
+const bfcache = "The page keeping the extension port is moved into back/forward cache, so the message channel is closed.";
+const missingMain = "Page content is available only in loaded HTTP(S) tabs";
+
+test("waitLoad reacquires the main document after BFCache and missing HTTP frames without swallowing takeover", async () => {
+  const fixture = loadFixture();
+  const bridge = new Controller(fixture.api);
+  const errors = [bfcache, missingMain];
+  fixture.setInfo(() => {
+    if (errors.length) throw new Error(errors.shift());
+    return "interactive";
+  });
+  assert.equal((await bridge.waitLoad(1, 1500, undefined, "interactive")).loaded, true);
+  fixture.setInfo(() => { throw Object.assign(new Error(bfcache), { pausedByUser: true }); });
+  await assert.rejects(bridge.waitLoad(1, 200), { pausedByUser: true });
+  fixture.api.webNavigation.getAllFrames = async () => { throw Object.assign(new Error(missingMain), { pausedByUser: true }); };
+  await assert.rejects(bridge.dispatch("page.info", { tabId: 1 }), { pausedByUser: true });
+});
+
+test("same-URL replacement restarts auto settlement even if the old frame replies interactive", async () => {
+  const fixture = loadFixture();
+  let now = 0;
+  const bridge = new Controller(fixture.api, () => now);
+  fixture.setInfo(() => {
+    now += 600;
+    if (now === 1200) fixture.docs.get(1)[0].documentId = "replacement";
+    return "interactive";
+  });
+  fixture.contents.set("replacement", () => {
+    now += 600;
+    return { readyState: "interactive", url: fixture.tab.url };
+  });
+  assert.equal((await bridge.waitLoad(1, 5000)).settledAfterInteractive, true);
+  assert.equal(now, 3000);
+});
+
+test("standalone eval retries only preflight; expression waits retry lost channels", async () => {
+  const fixture = loadFixture();
+  const bridge = new Controller(fixture.api);
+  const errors = [missingMain, bfcache];
+  fixture.setInfo(() => {
+    if (errors.length) throw new Error(errors.shift());
+    return "interactive";
+  });
+  let runs = 0;
+  fixture.api.scripting = { async executeScript() {
+    if (++runs < 3) throw new Error(bfcache);
+    return [{ result: { value: true } }];
+  } };
+  const args = { tabId: 1, expr: "true", timeoutMs: 1500 };
+  await assert.rejects(bridge.dispatch("page.eval", args), { message: bfcache });
+  assert.equal(runs, 1);
+  assert.equal((await bridge.dispatch("page.waitFor", args)).found, true);
+  assert.equal(runs, 3);
 });
 
 for (const reset of ["pendingUrl", "loading", "url change"]) {
@@ -315,6 +370,8 @@ test("strict waits require a completed tab, and pending, previous and blank URLs
   });
   Object.assign(fixture.tab, { status: "loading", url: "about:blank" });
   assert.deepEqual(await bridge.waitLoad(1, 0), timedOut);
+  fixture.tab.status = "complete";
+  assert.deepEqual(await bridge.waitLoad(1, 0, undefined, "auto", "https://example.test/"), timedOut);
   assert.ok(!fixture.calls.some(([event]) => event === "page"));
 });
 
@@ -588,9 +645,11 @@ test("selector and visible text retry only navigation failures, even during lazy
     let sends = 0, injections = 0;
     fixture.api.tabs.sendMessage = async (id, message) => {
       assert.equal(message.operation, args.text ? "hasText" : "hasSelector");
-      if (++sends === 1) throw Error("The message port closed before a response was received");
+      if (++sends === 1) throw Error(bfcache);
       if (sends === 2) throw Error("Could not establish connection. Receiving end does not exist.");
       if (sends === 3) throw Error("Frame with id 3 was removed");
+      if (sends === 4) throw Error(missingMain);
+      if (sends === 5) throw Error("The message port closed before a response was received");
       return { ok: true, result: true };
     };
     fixture.api.scripting = { async executeScript() { injections++; throw Error("No document with id x in tab with id 1"); } };

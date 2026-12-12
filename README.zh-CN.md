@@ -4,7 +4,9 @@
 
 **让 AI 直接掌舵你日常使用的原版 Google Chrome——极速、省 90%+ Token、后台静默零打扰，无需 `--remote-debugging-port`、不修改浏览器二进制、不用迁移到第三方套壳浏览器。**
 
-ChromeHelm（`v1.2.0`）采用 **MV3 扩展 + 本地 Node.js Native Messaging 桥 + 跨端 `chrome-browser` Skill** 架构，原生支持 **Windows**、**macOS** 与 **Linux**。复用日常 Chrome 登录态；读页、点击、填表、滚屏默认走 DOM 通道，不挂调试器。截图、文件选择和显式可信操作可能短暂显示调试横幅。
+ChromeHelm（`v1.2.1`）采用 **MV3 扩展 + 本地 Node.js Native Messaging 桥 + 跨端 `chrome-browser` Skill** 架构，原生支持 **Windows**、**macOS** 与 **Linux**。复用日常 Chrome 登录态；读页、点击、填表、滚屏默认走 DOM 通道，不挂调试器。截图、文件选择和显式可信操作可能短暂显示调试横幅。
+
+**1.2.1 更新**：等待时遇到 BFCache 通道关闭或主框架短暂缺失会重新定位文档。`auto` 要求同一文档连续 `interactive` 满 1.2 秒，超时不再误报稳定。
 
 **1.2.0 更新**：后台子标签随父标签入组；快照显示表单状态，密码值脱敏。`selectOption(target, valueOrLabel)` 和 `fill()` 先匹配选项值，再匹配标签。跨导航可用 `waitFor({ text: '已保存', ignoreCase: true })`、`waitFor({ url: '/done' })` 或 `waitFor({ urlRegex: '/done$' })`，无需执行表达式。`readerArticle()` 增加中文资讯与政务站正文识别。大响应自动分片，重组上限 64 MiB。
 

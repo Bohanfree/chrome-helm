@@ -7,10 +7,10 @@ const sameDocument = (left, right) => left.frameId === right.frameId && left.doc
 const missingReceiver = /receiving end does not exist|could not establish connection/i;
 const navigationErrors = [
   /^Page content is available only in loaded HTTP\(S\) tabs$/,
-  /^(?:No content response|Page evaluation (?:failed|timed out))$/,
+  /^(?:Document missing|No content response|Page evaluation (?:failed|timed out))$/,
   /execution context (?:was destroyed|is not available)|cannot find context with specified id|context (?:was |has been )?invalidated|inspected target navigated/i,
   /no (?:document|frame) with id|frame(?: with id .+)? (?:was removed|is not ready)/i,
-  missingReceiver, /message (?:port|channel) (?:was )?closed/i,
+  missingReceiver, /message (?:port|channel) (?:is |was )?closed|back\/forward cache/i,
 ];
 export function isTransientNavError(error) {
   return !error?.pausedByUser && navigationErrors.some((pattern) => pattern.test(error?.message || String(error)));
@@ -88,7 +88,8 @@ export class PageController {
         files: ["content-core.js", "content.js"] });
       reply = await send();
     }
-    if (!reply?.ok) throw Object.assign(new Error(reply?.error || "No content response"), { pausedByUser: reply?.pausedByUser === true });
+    if (reply?.pausedByUser) throw pausedError();
+    if (!reply?.ok) throw new Error(reply?.error || "No content response");
     return reply.result;
   }
   check(epoch) { this.guard(); if (epoch !== this.generation()) throw pausedError(); }
@@ -284,13 +285,28 @@ export class PageController {
       return { dispatched: true, trusted: true };
     });
   }
-  async evaluate(tab, args, epoch) {
+  async evaluate(tab, args, epoch, deadline) {
     if (typeof args.expr !== "string" || !args.expr.trim()) throw new Error("A page expression is required");
-    const frame = await this.main(tab);
-    const info = await this.send(tab.id, frame, "info");
+    const end = deadline ?? Date.now() + Math.min(35_000, Math.max(50, Number(args.timeoutMs) || 8000));
+    let frame, info;
+    for (;;) {
+      this.check(epoch);
+      try {
+        frame = await this.main(tab);
+        info = await this.send(tab.id, frame, "info");
+        break;
+      } catch (error) {
+        if (deadline !== undefined || !isTransientNavError(error)) throw error;
+        this.check(epoch);
+        const remaining = end - Date.now();
+        if (remaining <= 0) throw error;
+        await sleep(Math.min(120, remaining));
+      }
+    }
     if (info.challenge) throw new Error("Browser challenge detected; ask the user to take over");
     this.check(epoch);
-    const timeout = Math.min(35_000, Math.max(50, Number(args.timeoutMs) || 8000));
+    const timeout = Math.min(35_000, end - Date.now());
+    if (timeout <= 0) throw new Error("Page evaluation timed out");
     if (args.trusted === true) return this.usingDebugger(tab, args, epoch, async (send) => {
       const result = await send("Runtime.evaluate", { expression: args.expr, awaitPromise: true, returnByValue: true, timeout, allowUnsafeEvalBlockedByCSP: false });
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
@@ -309,7 +325,8 @@ export class PageController {
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Page evaluation timed out")), timeout); }),
       ]);
       this.check(epoch);
-      const response = result[0]?.result;
+      const response = result?.[0]?.result;
+      if (response?.pausedByUser) throw pausedError();
       if (!response || response.error) throw new Error(response?.error || "Page evaluation failed");
       return response;
     } finally { clearTimeout(timer); }
@@ -325,7 +342,7 @@ export class PageController {
       try {
         if (args.expr != null) {
           this.check(epoch);
-          const result = await this.evaluate(tab, { ...args, timeoutMs: Math.max(50, deadline - Date.now()) }, epoch);
+          const result = await this.evaluate(tab, args, epoch, deadline);
           this.check(epoch);
           if (result.value) return { found: true, value: result.value };
         } else if (args.url != null || pattern) {
@@ -351,7 +368,10 @@ export class PageController {
   async dispatch(method, tab, args) {
     const epoch = this.generation();
     if (method === "page.info" || method === "page.readerArticle") {
-      const frame = await this.main(tab).catch(() => null);
+      const frame = await this.main(tab).catch((error) => {
+        if (!isTransientNavError(error)) throw error;
+        return null;
+      });
       if (!frame) return { url: tab.url || "", title: tab.title || "", text: "", supported: false };
       return this.send(tab.id, frame, method.slice(5));
     }

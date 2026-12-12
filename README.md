@@ -4,11 +4,13 @@
 
 **Let AI take the helm of your everyday Google Chrome — fast, 90%+ leaner on tokens, and silently running in a collapsed tab group (or an unfocused background window), without `--remote-debugging-port`, without binary patches, and without switching to a third-party browser fork.**
 
-ChromeHelm (`v1.2.0`) connects your logged-in Chrome profile on **Windows**, **macOS**, and **Linux** to a Manifest V3 extension, a local Node.js Native Messaging Host and the `chrome-browser` Skill. Ordinary DOM actions do not attach a debugger. Screenshots, file selection and explicit trusted actions can display a temporary debugging banner.
+ChromeHelm (`v1.2.1`) connects your logged-in Chrome profile on **Windows**, **macOS**, and **Linux** to a Manifest V3 extension, a local Node.js Native Messaging Host and the `chrome-browser` Skill. Ordinary DOM actions do not attach a debugger. Screenshots, file selection and explicit trusted actions can display a temporary debugging banner.
+
+**New in 1.2.1:** waits reacquire the main document after BFCache channel closures and transient frame gaps. `auto` no longer reports a short timeout as a stable document.
 
 **New in 1.2.0:** background child tabs join the agent group. Snapshots include form state but mask password values. `selectOption(target, valueOrLabel)` and `fill()` match select values before labels. Use `waitFor({ text: 'Saved', ignoreCase: true })`, `waitFor({ url: '/done' })` or `waitFor({ urlRegex: '/done$' })` across navigations without eval. `readerArticle()` recognizes Chinese news and government page layouts. Large results are chunked up to 64 MiB.
 
-Use `screenshot(null, { format: 'jpeg', quality: 82 })` for a buffer or pass a path to save it. PNG is the default. `uploadFiles('#attachment', [absolutePath])` selects local files with the existing debugger permission and always detaches. Only select explicitly authorized files: the site can upload them immediately. The benchmark below is historical, not a 1.2.0 retest.
+Use `screenshot(null, { format: 'jpeg', quality: 82 })` for a buffer or pass a path to save it. PNG is the default. `uploadFiles('#attachment', [absolutePath])` selects local files with the existing debugger permission and always detaches. Only select explicitly authorized files: the site can upload them immediately. The benchmark below is historical, not a 1.2.1 retest.
 
 ![ChromeHelm v1.1.2 vs Ego Lite vs Phi 13-Site Benchmark](assets/benchmark-13sites-en.png)
 
@@ -136,7 +138,7 @@ console.log(await viewportSnapshot())
 EOF
 ```
 
-With `waitLoad: true`, `waitUntil` defaults to `'auto'`: it prefers `complete` but accepts a stable `interactive` document after up to 1.2 seconds. Use `'domcontentloaded'` (alias `'interactive'`) for immediate DOM readiness or `'complete'` for Chrome's full load. You can also call `waitForLoad({ timeoutMs: 10000, waitUntil: 'complete' })`.
+With `waitLoad: true`, `waitUntil` defaults to `'auto'`: it prefers `complete` but accepts the same document after 1.2 seconds of stable `interactive`. Use `'domcontentloaded'` (alias `'interactive'`) for immediate DOM readiness or `'complete'` for Chrome's full load. You can also call `waitForLoad({ timeoutMs: 10000, waitUntil: 'complete' })`.
 
 See [skill/SKILL.md](skill/SKILL.md) for the full helper reference and Windows PowerShell examples.
 

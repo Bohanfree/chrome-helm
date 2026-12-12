@@ -1,6 +1,6 @@
 import { VERSION, LEASE_MS, safeUrl, pausedError, readOnly } from "./shared.mjs";
 import { Workspaces, emptyState } from "./workspaces.mjs";
-import { PageController } from "./page.mjs";
+import { PageController, isTransientNavError } from "./page.mjs";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const INTERACTIVE_SETTLE_MS = 1_200;
@@ -391,35 +391,42 @@ export class Controller {
       default: throw new Error("Unknown Chrome group operation");
     }
   }
-  async waitLoad(tabId, timeoutMs, expected, waitUntil = "auto") {
+  async waitLoad(tabId, timeoutMs, expected, waitUntil = "auto", targetUrl) {
     checkWaitUntil(waitUntil);
     const end = this.now() + Math.min(40_000, Math.max(0, Number(timeoutMs ?? 20_000) || 0));
-    const committed = (tab) => !tab.pendingUrl && (!expected || tab.url !== expected);
-    let interactiveSince, interactiveUrl;
+    const committed = (tab) => tab.url && !tab.pendingUrl && (!expected || tab.url !== expected) &&
+      (!/^https?:\/\//i.test(targetUrl) || /^https?:\/\//i.test(tab.url));
+    let interactiveSince, interactiveUrl, interactiveDocument;
     do {
-      const tab = await this.tab(tabId);
-      let readyState;
-      if (committed(tab)) {
-        if (tab.status === "complete") readyState = "complete";
-        else if (waitUntil !== "complete" && /^https?:\/\//i.test(tab.url || "")) {
-          const info = await this.pages.dispatch("page.info", tab, {}).catch(() => null);
-          if (info?.readyState === "interactive" || info?.readyState === "complete") {
+      let tab, readyState, documentId;
+      try {
+        tab = await this.tab(tabId);
+        if (committed(tab) && tab.status === "complete") readyState = "complete";
+        else if (committed(tab) && waitUntil !== "complete" && /^https?:\/\//i.test(tab.url)) {
+          const frame = await this.pages.main(tab);
+          const info = await this.pages.send(tabId, frame, "info");
+          if (info?.url === tab.url && ["interactive", "complete"].includes(info.readyState)) {
             const current = await this.tab(tabId);
-            if (committed(current) && current.url === tab.url && (!info.url || info.url === tab.url)) {
+            if (committed(current) && current.url === tab.url && frame.documentId === (await this.pages.main(current)).documentId) {
+              documentId = frame.documentId;
               readyState = current.status === "complete" ? "complete" : info.readyState;
             }
           }
         }
+      } catch (error) {
+        if (!isTransientNavError(error)) throw error;
       }
       let deadline = end;
       if (readyState) {
         const loaded = { loaded: true, readyState, tabId, url: tab.url };
         if (readyState === "complete" || waitUntil !== "auto") return loaded;
-        if (interactiveUrl !== tab.url) interactiveSince = undefined;
+        if (interactiveUrl !== tab.url || interactiveDocument !== documentId) interactiveSince = undefined;
         interactiveUrl = tab.url;
+        interactiveDocument = documentId;
         interactiveSince ??= this.now();
-        deadline = Math.min(end, interactiveSince + INTERACTIVE_SETTLE_MS);
-        if (this.now() >= deadline) return { ...loaded, settledAfterInteractive: true };
+        const stableAt = interactiveSince + INTERACTIVE_SETTLE_MS;
+        if (stableAt <= end && this.now() >= stableAt) return { ...loaded, settledAfterInteractive: true };
+        deadline = Math.min(end, stableAt);
       } else interactiveSince = undefined;
       const remaining = deadline - this.now();
       if (remaining <= 0) break;
@@ -476,7 +483,7 @@ export class Controller {
       return this.mutate(method, args);
     });
     if (args.waitLoad === true && result?.tabId != null) {
-      const loaded = await this.waitLoad(result.tabId, args.timeoutMs, result.previousUrl, args.waitUntil);
+      const loaded = await this.waitLoad(result.tabId, args.timeoutMs, result.previousUrl, args.waitUntil, args.url);
       return { ...result, ...loaded };
     }
     return result;
