@@ -189,9 +189,9 @@ test("default group mode is silent, concurrent leases are independent, and auto-
   assert.equal((await bridge.dispatch("runner.heartbeat", { clientId: second })).renewed, 1);
   now += 10;
   await bridge.tick();
-  assert.ok(fixture.tabs.has(tab.tabId));
+  assert.equal(fixture.tabs.has(tab.tabId), false, "expired runner's temporary tab should be closed");
+  assert.equal((await bridge.dispatch("workspace.list")).workspaces.length, 1, "another active lease keeps the workspace alive");
   assert.equal((await bridge.dispatch("workspace.complete", { clientId: second, workspaceId: workspace.id })).removed, true);
-  assert.equal(fixture.tabs.has(tab.tabId), false);
   assert.equal(fixture.tabs.has(2), true);
   assert.equal(fixture.tabs.get(2).groupId, tab.groupId);
 });
@@ -679,4 +679,126 @@ test("URL waits poll tabs without scripting; declarative waits remain read-only 
   fixture.contents.set("load", (operation) => operation === "hasText");
   assert.equal((await bridge.dispatch("page.waitFor", { tabId: 1, text: "成功" })).found, true);
   await assert.rejects(bridge.dispatch("page.waitFor", { tabId: 1, urlRegex: "[" }), SyntaxError);
+});
+
+test("kept workspace only auto-closes temporary runner tabs and child tabs on release or expiry", async () => {
+  const fixture = fakeChrome();
+  let now = 100;
+  const bridge = new Controller(fixture.api, () => now);
+  const owner = "runner-keep";
+  const workspace = await bridge.dispatch("workspace.enter", { clientId: owner, name: "Agent" });
+  const kept = await bridge.dispatch("tab.open", { clientId: owner, workspaceId: workspace.id, url: "https://kept.example/" });
+  assert.equal((await bridge.dispatch("workspace.keep", { clientId: owner, workspaceId: workspace.id })).kept, true);
+  await bridge.dispatch("runner.release", { clientId: owner, workspaceId: workspace.id });
+
+  const temp = await bridge.dispatch("tab.open", { clientId: second, workspaceId: workspace.id, url: "https://temp.example/" });
+  const child = { id: 90, openerTabId: temp.tabId, windowId: 1, groupId: -1, incognito: false, active: false, status: "complete", url: "https://temp.example/child" };
+  fixture.tabs.set(child.id, child);
+  await bridge.onTabCreated(child);
+  assert.ok(bridge.workspaces.forTab(child.id));
+  await bridge.dispatch("runner.release", { clientId: second, workspaceId: workspace.id });
+  assert.equal(fixture.tabs.has(temp.tabId), false);
+  assert.equal(fixture.tabs.has(child.id), false);
+  assert.equal(fixture.tabs.has(kept.tabId), true);
+  let listed = await bridge.dispatch("workspace.list");
+  assert.equal(listed.workspaces.length, 1);
+  assert.deepEqual(listed.workspaces[0].tabIds, [kept.tabId]);
+  assert.equal(listed.workspaces[0].ephemeral, false);
+
+  const third = "runner-three";
+  const expiring = await bridge.dispatch("tab.open", { clientId: third, workspaceId: workspace.id, url: "https://expire.example/" });
+  const childTwo = { id: 91, openerTabId: expiring.tabId, windowId: 1, groupId: -1, incognito: false, active: false, status: "complete", url: "https://expire.example/child" };
+  fixture.tabs.set(childTwo.id, childTwo);
+  await bridge.onTabCreated(childTwo);
+  now += LEASE_MS * 2;
+  await bridge.tick();
+  assert.equal(fixture.tabs.has(expiring.tabId), false);
+  assert.equal(fixture.tabs.has(childTwo.id), false);
+  assert.equal(fixture.tabs.has(kept.tabId), true);
+  listed = await bridge.dispatch("workspace.list");
+  assert.equal(listed.workspaces.length, 1);
+  assert.deepEqual(listed.workspaces[0].tabIds, [kept.tabId]);
+});
+
+test("temporary runner tabs are promoted when kept by workspace.keep or release keepWorkspace", async () => {
+  const fixture = fakeChrome();
+  let now = 0;
+  const bridge = new Controller(fixture.api, () => now);
+  const owner = "runner-keep";
+  const workspace = await bridge.dispatch("workspace.enter", { clientId: owner, name: "Agent" });
+  const kept = await bridge.dispatch("tab.open", { clientId: owner, workspaceId: workspace.id, url: "https://kept.example/" });
+  await bridge.dispatch("workspace.keep", { clientId: owner, workspaceId: workspace.id });
+  await bridge.dispatch("runner.release", { clientId: owner, workspaceId: workspace.id });
+
+  const viaKeep = await bridge.dispatch("tab.open", { clientId: second, workspaceId: workspace.id, url: "https://keep.example/" });
+  assert.equal((await bridge.dispatch("workspace.keep", { clientId: second, workspaceId: workspace.id })).kept, true);
+  await bridge.dispatch("runner.release", { clientId: second, workspaceId: workspace.id });
+  assert.equal(fixture.tabs.has(viaKeep.tabId), true);
+
+  const third = "runner-three";
+  const viaRelease = await bridge.dispatch("tab.open", { clientId: third, workspaceId: workspace.id, url: "https://release.example/" });
+  await bridge.dispatch("runner.release", { clientId: third, workspaceId: workspace.id, keepWorkspace: true });
+  assert.equal(fixture.tabs.has(viaRelease.tabId), true);
+  now += LEASE_MS * 2;
+  await bridge.tick();
+  assert.equal(fixture.tabs.has(kept.tabId), true);
+  assert.equal(fixture.tabs.has(viaKeep.tabId), true);
+  assert.equal(fixture.tabs.has(viaRelease.tabId), true);
+  const listed = await bridge.dispatch("workspace.list");
+  assert.equal(listed.workspaces.length, 1);
+  assert.deepEqual(listed.workspaces[0].tabIds, [kept.tabId, viaKeep.tabId, viaRelease.tabId]);
+});
+
+test("empty kept workspaces are reclaimed after their tabs close and leases end", async () => {
+  const fixture = fakeChrome();
+  let now = 0;
+  const bridge = new Controller(fixture.api, () => now);
+  const owner = "runner-keep";
+
+  const first = await bridge.dispatch("workspace.enter", { clientId: owner, name: "Agent" });
+  const firstTab = await bridge.dispatch("tab.open", { clientId: owner, workspaceId: first.id, url: "https://one.example/" });
+  await bridge.dispatch("workspace.keep", { clientId: owner, workspaceId: first.id });
+  await bridge.dispatch("runner.release", { clientId: owner, workspaceId: first.id, keepWorkspace: true });
+  await bridge.dispatch("tab.close", { clientId: owner, tabId: firstTab.tabId });
+  assert.deepEqual((await bridge.dispatch("workspace.list")).workspaces, []);
+
+  const secondWorkspace = await bridge.dispatch("workspace.enter", { clientId: owner, name: "Agent" });
+  const secondTab = await bridge.dispatch("tab.open", { clientId: owner, workspaceId: secondWorkspace.id, url: "https://two.example/" });
+  await bridge.dispatch("workspace.keep", { clientId: owner, workspaceId: secondWorkspace.id });
+  await bridge.dispatch("runner.release", { clientId: owner, workspaceId: secondWorkspace.id, keepWorkspace: true });
+  await fixture.api.tabs.remove(secondTab.tabId);
+  await bridge.onTabRemoved(secondTab.tabId);
+  assert.deepEqual((await bridge.dispatch("workspace.list")).workspaces, []);
+
+  const thirdWorkspace = await bridge.dispatch("workspace.enter", { clientId: owner, name: "Agent" });
+  const thirdTab = await bridge.dispatch("tab.open", { clientId: owner, workspaceId: thirdWorkspace.id, url: "https://three.example/" });
+  await bridge.dispatch("workspace.keep", { clientId: owner, workspaceId: thirdWorkspace.id });
+  await bridge.dispatch("tab.close", { clientId: owner, tabId: thirdTab.tabId });
+  assert.equal((await bridge.dispatch("workspace.list")).workspaces.length, 1, "active lease keeps the empty workspace until it expires");
+  now += LEASE_MS * 2;
+  await bridge.tick();
+  assert.deepEqual((await bridge.dispatch("workspace.list")).workspaces, []);
+});
+
+test("tabs opened in a non-ephemeral workspace stay alive when their runner releases with keepWorkspace false", async () => {
+  const fixture = fakeChrome();
+  const bridge = new Controller(fixture.api, () => 0);
+  const keeper = "runner-keep-enter";
+  const temp = "runner-temp-enter";
+  const workspace = await bridge.dispatch("workspace.enter", { clientId: keeper, name: "KeepWork", ephemeral: false });
+  assert.equal(workspace.ephemeral, false);
+  const keptTab = await bridge.dispatch("tab.open", { clientId: keeper, workspaceId: workspace.id, url: "https://kept-work.example/" });
+  const tempTab = await bridge.dispatch("tab.open", { clientId: temp, workspaceId: workspace.id, url: "https://temp-work.example/" });
+
+  await bridge.dispatch("runner.release", { clientId: keeper, workspaceId: workspace.id, keepWorkspace: false });
+  assert.equal(fixture.tabs.has(keptTab.tabId), true, "non-ephemeral workspace tab survives keepWorkspace false release");
+  assert.equal(fixture.tabs.has(tempTab.tabId), true, "other runner's tab still has an active lease");
+
+  await bridge.dispatch("runner.release", { clientId: temp, workspaceId: workspace.id, keepWorkspace: false });
+  assert.equal(fixture.tabs.has(keptTab.tabId), true, "kept tab still alive");
+  assert.equal(fixture.tabs.has(tempTab.tabId), false, "temporary runner tab is closed on release");
+  const listed = await bridge.dispatch("workspace.list");
+  assert.equal(listed.workspaces.length, 1);
+  assert.deepEqual(listed.workspaces[0].tabIds, [keptTab.tabId]);
+  assert.equal(listed.workspaces[0].ephemeral, false);
 });

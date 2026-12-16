@@ -103,8 +103,11 @@ export class Controller {
       if (this.state.owner === "user") return;
       const parent = this.workspaces.forTab(tab.openerTabId);
       if (!parent || !parent.leases.some((entry) => entry.expires > this.workspaces.now())) return;
-      if (!parent.tabs.includes(tab.id)) {
-        parent.tabs.push(tab.id);
+      parent.tabOwners ??= {};
+      const ownerClient = parent.tabOwners[String(tab.openerTabId)];
+      if (!parent.tabs.includes(tab.id) || (ownerClient && parent.tabOwners[String(tab.id)] !== ownerClient)) {
+        if (!parent.tabs.includes(tab.id)) parent.tabs.push(tab.id);
+        if (ownerClient) parent.tabOwners[String(tab.id)] = ownerClient;
         await this.save();
       }
       if (parent.mode !== "group" || tab.pinned) return;
@@ -130,7 +133,12 @@ export class Controller {
     for (const [client, item] of this.selected) if (item.id === removed) this.selected.delete(client);
     await this.enqueue(async () => {
       const parent = this.workspaces.forTab(removed);
-      if (parent && Number.isSafeInteger(added) && !parent.tabs.includes(added)) parent.tabs.push(added);
+      if (parent && Number.isSafeInteger(added)) {
+        parent.tabOwners ??= {};
+        const ownerClient = parent.tabOwners[String(removed)];
+        if (!parent.tabs.includes(added)) parent.tabs.push(added);
+        if (ownerClient) parent.tabOwners[String(added)] = ownerClient;
+      }
       this.workspaces.forget(removed);
       await this.save();
     });
@@ -140,7 +148,7 @@ export class Controller {
     this.pillTabs.delete(id);
     this.pages.clearTab(id);
     for (const [client, item] of this.selected) if (item.id === id) this.selected.delete(client);
-    await this.enqueue(async () => { this.workspaces.forget(id); await this.save(); });
+    await this.enqueue(async () => { this.workspaces.forget(id); this.workspaces.pruneEmpty(); await this.save(); });
   }
   async tab(id) {
     const tab = await this.api.tabs.get(idOf(id, "tabId"));
@@ -232,6 +240,9 @@ export class Controller {
     } else tab = await this.api.tabs.create({ windowId: window.id, active: args.active === true, url });
     item.windowId = window.id;
     item.tabs.push(tab.id);
+    item.tabOwners ??= {};
+    const keptClient = item.leases.some((entry) => entry.clientId === client && entry.keep === true);
+    if (!keptClient && args.keep !== true && args.keepWorkspace !== true) item.tabOwners[String(tab.id)] = client;
     this.select(client, tab.id);
     await this.save();
     if (item.mode === "group") {
@@ -274,6 +285,7 @@ export class Controller {
       if (item.mode === "group" && !tab.pinned) await this.agentGroup(item, tab);
       if (previous && previous !== item) {
         previous.tabs = previous.tabs.filter((id) => id !== tab.id);
+        if (previous.tabOwners) delete previous.tabOwners[String(tab.id)];
         item.tabs.push(tab.id);
         await this.save();
       }
@@ -381,6 +393,7 @@ export class Controller {
           const previous = this.workspaces.forTab(tabId);
           if (previous && previous !== item) {
             previous.tabs = previous.tabs.filter((entry) => entry !== tabId);
+            if (previous.tabOwners) delete previous.tabOwners[String(tabId)];
             item.tabs.push(tabId);
           }
         }
@@ -453,7 +466,7 @@ export class Controller {
         const workspace = args.workspaceId ? this.resolve(args.workspaceId) : null;
         let renewed = 0;
         for (const item of workspace ? [workspace] : this.state.workspaces) {
-          if (this.workspaces.renew(item, runner)) { renewed++; if (method === "workspace.keep") item.keep = true; }
+          if (this.workspaces.renew(item, runner)) { renewed++; if (method === "workspace.keep") this.workspaces.promote(item, runner); }
         }
         await this.save();
         return { renewed, kept: method === "workspace.keep" && renewed > 0 };
@@ -520,6 +533,7 @@ export class Controller {
         this.guard();
         await this.api.tabs.remove(tab.id);
         this.workspaces.forget(tab.id);
+        this.workspaces.pruneEmpty();
         await this.save();
         return { closedTabId: tab.id };
       }

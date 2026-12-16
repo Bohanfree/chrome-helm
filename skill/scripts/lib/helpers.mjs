@@ -95,7 +95,8 @@ export function listWorkspaces() { return rpc("workspace.list"); }
 export function enterWorkspace(nameOrOpts = "Agent", opts = {}) {
   const args = typeof nameOrOpts === "string" ? { name: nameOrOpts, ...opts } : nameOrOpts;
   return enroll(async () => {
-    const result = await rpc("workspace.enter", { ...args, ephemeral: args?.autoClose !== false });
+    if (args?.autoClose === false || args?.ephemeral === false) state.keep = true;
+    const result = await rpc("workspace.enter", { ...args, ephemeral: !(args?.autoClose === false || args?.ephemeral === false) });
     state.workspace = result?.workspaceId ?? state.workspace;
     state.mode = result?.mode ?? args?.mode ?? "group";
     return result;
